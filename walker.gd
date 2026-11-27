@@ -11,6 +11,9 @@ var at_slot := false
 var far := false
 var anim: AnimationPlayer
 var arm: Node3D
+var head: Node3D
+var look := Vector2.ZERO  # smoothed head yaw/pitch toward the player
+const WATCH_RADIUS := 15.0
 var arm_rest := Vector3.ZERO
 var goal := Vector3.ZERO
 var wait := 0.0
@@ -24,6 +27,8 @@ func _ready():
 	var a: String = anim.get_animation_list()[0]
 	anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	anim.play(a); anim.seek(0, true); anim.pause()
+	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	head = model.find_child("Head", true, false)
 	arm = model.find_child(arm_name, true, false)
 	if arm: arm_rest = arm.rotation
 	_pick()
@@ -42,7 +47,10 @@ func _physics_process(d):
 	if leader: _follow(d)
 	else: _lead(d)
 	move_and_slide()
+	if head: head.rotation.y -= look.x; head.rotation.x += look.y  # undo last frame's offset
 	_pose()
+	if anim.is_playing(): anim.advance(d)
+	_watch(d)
 func _lead(d):
 	var to := goal - global_position; to.y = 0
 	if holding:
@@ -77,3 +85,17 @@ func _pose():
 	else:
 		if anim.is_playing(): anim.seek(0, true); anim.pause()
 		if arm: arm.rotation = arm.rotation.lerp(arm_rest, 0.15)
+func _watch(d):
+	# turn the head toward the player when they're close
+	if not head: return
+	var want := Vector2.ZERO
+	var pl: Node3D = get_parent().get_node_or_null("Player")
+	if pl and pl.global_position.distance_to(global_position) < WATCH_RADIUS:
+		var hp: Vector3 = head.global_position
+		var loc: Vector3 = model.global_transform.affine_inverse() * pl.global_position - model.global_transform.affine_inverse() * hp
+		var yaw := atan2(loc.x, loc.z)
+		if abs(yaw) < 2.0:
+			want = Vector2(clamp(yaw, -1.3, 1.3), clamp(atan2(loc.y, Vector2(loc.x, loc.z).length()), -0.5, 0.6))
+	look = look.lerp(want, min(1.0, 4 * d))
+	head.rotation.y += look.x
+	head.rotation.x -= look.y
