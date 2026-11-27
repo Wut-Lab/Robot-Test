@@ -1,7 +1,7 @@
 extends CharacterBody3D
 # Wandering robot. The leader picks spots to walk to; a follower walks at its side.
 # Now and then the pair stops and holds hands.
-const SIZE := 1.5
+const SIZE := 2.25
 var leader: CharacterBody3D = null
 var follower: CharacterBody3D = null
 var arm_name := ""
@@ -18,6 +18,9 @@ var arm_rest := Vector3.ZERO
 var goal := Vector3.ZERO
 var wait := 0.0
 var hold_t := 0.0
+var feet := []  # [mesh, local bottom point] per leg
+var lift := 0.0
+var stance := -1
 var step_t := 0.0
 var rng := RandomNumberGenerator.new()
 @onready var model: Node3D = $Model
@@ -31,6 +34,15 @@ func _ready():
 	head = model.find_child("Head", true, false)
 	arm = model.find_child(arm_name, true, false)
 	if arm: arm_rest = arm.rotation
+	for leg in model.find_children("*leg*", "Node3D", true, false):
+		if leg.get_parent().name.contains("leg"): continue
+		var best = null
+		for mi in leg.find_children("*", "MeshInstance3D", true, false):
+			var bb: AABB = mi.get_aabb()
+			var p: Vector3 = bb.get_center(); p.y = bb.position.y
+			var wp: Vector3 = mi.global_transform * p
+			if best == null or wp.y < best[2]: best = [mi, mi.global_transform.affine_inverse() * wp, wp.y]
+		if best: feet.append([best[0], best[1]])
 	_pick()
 func _pick():
 	var a := rng.randf() * TAU; var r := rng.randf_range(3, 25)
@@ -39,8 +51,6 @@ func _face(yaw: float, d: float): model.rotation.y = lerp_angle(model.rotation.y
 func _walk(dir: Vector3, speed: float, d: float):
 	velocity.x = dir.x * speed; velocity.z = dir.z * speed
 	_face(atan2(dir.x, dir.z), d)
-	step_t -= d
-	if step_t <= 0: step_t = 0.45; get_parent().sfx("step", global_position, -12)
 func _physics_process(d):
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20 * d
 	velocity.x = 0; velocity.z = 0
@@ -51,6 +61,21 @@ func _physics_process(d):
 	_pose()
 	if anim.is_playing(): anim.advance(d)
 	_watch(d)
+	_ground(d)
+func _ground(d):
+	# rest the planted foot on the terrain under it, and play a step when it changes
+	if feet.is_empty(): return
+	var w = get_parent()
+	var need := -INF; var who := 0
+	for i in feet.size():
+		var f: Vector3 = feet[i][0].global_transform * feet[i][1]
+		var g: float = w.height(f.x, f.z) - (f.y - lift)
+		if g > need: need = g; who = i
+	lift = lerp(lift, need, min(1.0, 12 * d))
+	model.position.y = lift
+	step_t -= d
+	if _moving() and who != stance and step_t <= 0: step_t = 0.25; w.sfx("step", global_position, -12)
+	stance = who
 func _lead(d):
 	var to := goal - global_position; to.y = 0
 	if holding:
