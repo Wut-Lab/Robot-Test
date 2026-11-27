@@ -59,7 +59,7 @@ func _ready():
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
 	for i in 10: spawn_target()
-	var w := CharacterBody3D.new(); w.name = "Walker"; w.set_script(load("res://walker.gd"))
+	var w := CharacterBody3D.new(); w.name = "Walker"; w.collision_layer = 2; w.set_script(load("res://walker.gd"))
 	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.4; cap.height = 1.8
 	wc.shape = cap; wc.position.y = 0.9; w.add_child(wc)
 	var wm: Node3D = load("res://walker.glb").instantiate(); wm.name = "Model"; w.add_child(wm)
@@ -75,7 +75,7 @@ func sfx(name: String, pos = null, db := 0.0):
 func spawn_target():
 	var a := rng.randf() * TAU; var r := rng.randf_range(8, 30)
 	var x := cos(a) * r; var z := sin(a) * r
-	var t := StaticBody3D.new(); t.add_to_group("target")
+	var t := StaticBody3D.new(); t.add_to_group("target"); t.collision_layer = 2
 	t.position = Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
 	var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.85; cs.shape = sh; t.add_child(cs)
 	var m: Node3D = TargetScene.instantiate(); m.scale = Vector3.ONE * 1.4; m.position.y = -1.4; t.add_child(m)

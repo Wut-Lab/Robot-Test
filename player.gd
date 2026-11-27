@@ -15,6 +15,7 @@ func _ready():
 	hum = AudioStreamPlayer.new(); var hs: AudioStreamWAV = load("res://sfx/hum.wav").duplicate()
 	hs.loop_mode = AudioStreamWAV.LOOP_FORWARD; hs.loop_end = hs.data.size() / 2
 	hum.stream = hs; hum.volume_db = -20; add_child(hum); hum.play()
+	var arm: SpringArm3D = $Pivot/SpringArm3D; arm.collision_mask = 1; arm.add_excluded_object(get_rid())
 	if not DisplayServer.is_touchscreen_available(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var cl := CanvasLayer.new(); add_child(cl)
 	stick_base = _circle(70, Color(1,1,1,0.15)); stick_knob = _circle(32, Color(1,1,1,0.4))
@@ -53,6 +54,11 @@ func fire():
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * 150); q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var aim: Vector3 = hit.position if hit else o + f * 150
+	if w.touch:
+		var best := cos(deg_to_rad(7.0))
+		for t in get_tree().get_nodes_in_group("target"):
+			var to: Vector3 = t.global_position - o
+			if to.length() < 90 and f.dot(to.normalized()) > best: best = f.dot(to.normalized()); aim = t.global_position
 	var muzzle: Vector3 = model.find_child("Muzzle brake", true, false).global_position
 	muzzle += model.global_basis.z * 0.3
 	var b := Node3D.new(); b.set_script(Bullet)
@@ -82,43 +88,55 @@ func _circle(r: float, c: Color) -> Control:
 	sb.set_corner_radius_all(int(r)); p.add_theme_stylebox_override("panel", sb)
 	p.size = Vector2(r, r) * 2; p.pivot_offset = p.size / 2; p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
+var look_yaw := 0.0
+var look_pitch := 0.0
+func _release(i: int):
+	if i == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
+	if i == look_id: look_id = -1
+	if i == fire_id: fire_id = -1; firing = false
+	if i == up_id: up_id = -1
+	if i == down_id: down_id = -1
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		for i in [stick_id, look_id, fire_id, up_id, down_id]: _release(i)
 func _place(ctrl: Control, at: Vector2): ctrl.position = at - ctrl.size / 2
 func _unhandled_input(e):
 	if e is InputEventScreenTouch:
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
+			_release(e.index)
 			if _on_fire_btn(e.position): fire_id = e.index; firing = true; return
 			if _hit(up_btn, e.position): up_id = e.index; return
 			if _hit(down_btn, e.position): down_id = e.index; return
-			if left and stick_id == -1:
+			if left:
 				stick_id = e.index; stick_origin = e.position
 				_place(stick_base, e.position); _place(stick_knob, e.position)
 				stick_base.show(); stick_knob.show()
-			elif not left and look_id == -1: look_id = e.index
-		else:
-			if e.index == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
-			if e.index == look_id: look_id = -1
-			if e.index == fire_id: fire_id = -1; firing = false
-			if e.index == up_id: up_id = -1
-			if e.index == down_id: down_id = -1
+			elif not left: look_id = e.index
+		else: _release(e.index)
 		return
 	if e is InputEventScreenDrag:
 		if e.index == stick_id:
+			var off: Vector2 = e.position - stick_origin
+			if off.length() > 70: stick_origin = e.position - off.limit_length(70); _place(stick_base, stick_origin)
 			var v: Vector2 = (e.position - stick_origin).limit_length(70)
-			stick_vec = v / 70; _place(stick_knob, stick_origin + v)
+			stick_vec = v / 70 if v.length() > 8 else Vector2.ZERO
+			_place(stick_knob, stick_origin + v)
 		elif e.index == look_id or e.index == fire_id:
-			pivot.rotation.y -= e.relative.x * 0.00375
-			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.00375, -1.2, 0.6)
+			var r: Vector2 = e.relative.limit_length(60) / get_viewport().get_visible_rect().size.y * 2.4
+			look_yaw -= r.x; look_pitch = clamp(look_pitch - r.y, -1.2, 0.5)
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		pivot.rotation.y -= e.relative.x * 0.005
-		pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.6)
+		look_yaw -= e.relative.x * 0.005; look_pitch = clamp(look_pitch - e.relative.y * 0.005, -1.2, 0.5)
+		pivot.rotation = Vector3(look_pitch, look_yaw, 0)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else: firing = e.pressed
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
+	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, min(1.0, 20 * d))
+	pivot.rotation.x = lerp(pivot.rotation.x, look_pitch, min(1.0, 20 * d))
 	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))
 	var i := Vector2(k.call(KEY_D, KEY_RIGHT) - k.call(KEY_A, KEY_LEFT), k.call(KEY_S, KEY_DOWN) - k.call(KEY_W, KEY_UP))
 	if stick_vec != Vector2.ZERO: i = stick_vec
@@ -137,6 +155,8 @@ func _physics_process(d):
 	hum.pitch_scale = lerp(hum.pitch_scale, 1.0 + 0.3 * amt + 0.2 * abs(v), 4 * d)
 	if global_position.y > 40 and v > 0: velocity.y = 0
 	move_and_slide()
+	var hp := Vector2(global_position.x, global_position.z)
+	if hp.length() > 80: hp = hp.limit_length(80); global_position.x = hp.x; global_position.z = hp.y
 	# drone always faces where you aim; lean into movement
 	model.rotation.y = lerp_angle(model.rotation.y, pivot.global_rotation.y + PI, 10 * d)
 	model.rotation.x = lerp(model.rotation.x, -0.15 * i.y, 5 * d)
