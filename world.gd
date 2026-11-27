@@ -4,7 +4,12 @@ var n := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
 var score := 0
 var time_left := 60.0
-var playing := true
+var state := "start"
+var best := 0
+var touch := DisplayServer.is_touchscreen_available()
+var over_t := 0.0
+var free_t := 0.0
+var score_lbl: Label
 var hud: Label
 var banner: Label
 func height(x: float, z: float) -> float:
@@ -36,11 +41,20 @@ func _ready():
 		var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new()
 		sh.radius = 0.6; sh.height = 4; cs.shape = sh; sb.add_child(cs); t.add_child(sb)
 	var cl := CanvasLayer.new(); add_child(cl)
-	hud = Label.new(); hud.position = Vector2(16, 12); hud.add_theme_font_size_override("font_size", 24)
-	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6); cl.add_child(hud)
+	hud = Label.new(); hud.add_theme_font_size_override("font_size", 28)
+	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
+	hud.set_anchors_preset(Control.PRESET_CENTER_TOP); hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; hud.position.y = 12; cl.add_child(hud)
+	score_lbl = hud.duplicate(); score_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	score_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	score_lbl.offset_right = -20; score_lbl.offset_top = 12; cl.add_child(score_lbl)
+	var cf := ConfigFile.new()
+	if cf.load("user://best.cfg") == OK: best = cf.get_value("s", "best", 0)
 	banner = hud.duplicate(); banner.set_anchors_preset(Control.PRESET_CENTER); banner.position = Vector2.ZERO
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 36); banner.hide(); cl.add_child(banner)
+	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 26)
+	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
+	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner); show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
@@ -73,7 +87,7 @@ func spawn_target():
 func on_bullet_hit(pos: Vector3, col: Object):
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
 	sfx("boom", pos, 0.0 if col.is_in_group("target") else -8.0)
-	if col.is_in_group("target") and playing:
+	if col.is_in_group("target") and state == "playing":
 		score += 1; boom(col.global_position, 1.0); plus_one(col.global_position + Vector3.UP * 1.2); sfx("ding", null, -4); col.queue_free(); spawn_target()
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
@@ -82,17 +96,37 @@ func boom(pos: Vector3, s: float):
 	sm.material = mat; m.mesh = sm; add_child(m); m.global_position = pos; m.scale = Vector3.ONE * 0.2 * s
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
+func show_start():
+	var t := "DRONE GUNNER\nPop as many balloon targets as you can in 60 seconds!\n\n"
+	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot (slide it to aim)   •   ▲ ▼ fly up / down\n\nTap to start"
+	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
+	banner.text = t; banner.show()
 func restart():
-	score = 0; time_left = 60.0; playing = true; banner.hide()
+	score = 0; time_left = 60.0; state = "playing"; banner.hide()
+	$Player.firing = false; $Player.cooldown = 0.3
+func _unhandled_input(e):
+	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
+	if not press: return
+	if state == "start" or (state == "over" and over_t <= 0): restart()
+	elif state == "paused": state = "playing"; banner.hide(); $Player.firing = false
 func _process(d):
 	for c in get_tree().get_nodes_in_group("target"):
 		c.rotation.y += d * 0.3
-	if playing:
+	over_t -= d
+	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0
+	if state == "playing" and free_t > 0.5:
+		state = "paused"; banner.text = "PAUSED\n\nClick to resume"; banner.show()
+	if state == "playing":
 		time_left -= d
 		if time_left <= 0:
-			time_left = 0; playing = false
-			banner.text = "Time's up!  Score: %d\nFire to play again" % score; banner.show()
-	hud.text = "Score: %d    Time: %d" % [score, ceil(time_left)]
+			time_left = 0; state = "over"; over_t = 1.0; $Player.firing = false
+			var nb := score > best
+			if nb:
+				best = score; var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.save("user://best.cfg")
+			banner.text = "TIME'S UP!\n\nScore: %d%s\n\n%s to play again" % [score, "   NEW BEST!" if nb else "", "Tap" if touch else "Click"]
+			banner.show()
+	hud.text = "%d" % ceil(time_left)
+	score_lbl.text = "Score: %d\nBest: %d" % [score, best]
 func plus_one(pos: Vector3):
 	var l := Label3D.new(); l.text = "+1"; l.font_size = 96; l.outline_size = 16
 	l.modulate = Color(1, 0.9, 0.2); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true

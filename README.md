@@ -6,5 +6,5 @@ Open `project.godot` in Godot 4.3+ and press Play.
 
 Shoot the balloon targets before the 60-second timer runs out.
 
-- PC: WASD to move, E/Q to fly up/down, mouse to aim, hold left click (or Space/F) to fire, Esc frees the mouse, click to grab it again
-- Phone: left-side joystick to move, ▲/▼ buttons to fly up/down, drag right side to aim, hold the FIRE button to shoot
+- PC: WASD/arrows move, mouse aims, left click fires, Space flies up, Shift flies down, Esc pauses
+- Phone: left thumb moves, right thumb drags to aim, hold FIRE to shoot (slide it to aim), ▲/▼ fly up/down

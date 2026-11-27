@@ -44,7 +44,7 @@ const Bullet := preload("res://bullet.gd")
 func fire():
 	if cooldown > 0: return
 	var w := get_parent()
-	if not w.playing: w.restart(); cooldown = 0.5; return
+	if w.state != "playing": return
 	cooldown = 0.35; fire_anim.stop(); fire_anim.play("Fire")
 	model.rotation.y = pivot.global_rotation.y + PI
 	model.rotation.x = 0
@@ -106,21 +106,21 @@ func _unhandled_input(e):
 		if e.index == stick_id:
 			var v: Vector2 = (e.position - stick_origin).limit_length(70)
 			stick_vec = v / 70; _place(stick_knob, stick_origin + v)
-		elif e.index == look_id:
+		elif e.index == look_id or e.index == fire_id:
 			pivot.rotation.y -= e.relative.x * 0.005
-			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.3)
+			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.6)
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		pivot.rotation.y -= e.relative.x * 0.005
-		pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.3)
+		pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.6)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else: firing = e.pressed
-	if e is InputEventKey and not e.echo and e.keycode in [KEY_SPACE, KEY_F]: firing = e.pressed
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
-	var i := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
+	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))
+	var i := Vector2(k.call(KEY_D, KEY_RIGHT) - k.call(KEY_A, KEY_LEFT), k.call(KEY_S, KEY_DOWN) - k.call(KEY_W, KEY_UP))
 	if stick_vec != Vector2.ZERO: i = stick_vec
 	var amt: float = min(i.length(), 1.0)
 	var dir := (pivot.global_basis * Vector3(i.x, 0, i.y))
@@ -132,10 +132,12 @@ func _physics_process(d):
 	if fire_btn:
 		_place(fire_btn, vs - Vector2(90, 90))
 		_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
-	var v := float(Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_Q) or down_id != -1)
+	var v := float(Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_Q) or down_id != -1)
 	velocity.y = v * 4.0
 	hum.pitch_scale = lerp(hum.pitch_scale, 1.0 + 0.3 * amt + 0.2 * abs(v), 4 * d)
 	if global_position.y > 40 and v > 0: velocity.y = 0
 	move_and_slide()
-	if dir: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10 * d)
-	model.rotation.x = lerp(model.rotation.x, 0.15 * amt, 5 * d)
+	# drone always faces where you aim; lean into movement
+	model.rotation.y = lerp_angle(model.rotation.y, pivot.global_rotation.y + PI, 10 * d)
+	model.rotation.x = lerp(model.rotation.x, -0.15 * i.y, 5 * d)
+	model.rotation.z = lerp(model.rotation.z, 0.12 * i.x, 5 * d)
