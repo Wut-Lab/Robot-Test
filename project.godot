@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="Robot Walk"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3")
+[input_devices]
+pointing/emulate_touch_from_mouse=false
+[display]
+window/handheld/orientation=6
+window/stretch/mode="canvas_items"

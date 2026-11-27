@@ -1,2 +1,8 @@
 # Robot-Test
-Testing a robot model.
+
+A small Godot 4.3 landscape to walk a robot around in.
+
+Open `project.godot` in Godot 4.3+ and press Play.
+
+- Keyboard: WASD to move, mouse to look, Esc frees the mouse
+- Touch: left side joystick to move, drag right side to look
