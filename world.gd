@@ -1,4 +1,5 @@
 extends Node3D
+const TargetScene := preload("res://target.glb")
 var n := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
 var score := 0
@@ -49,12 +50,11 @@ func spawn_target():
 	var x := cos(a) * r; var z := sin(a) * r
 	var t := StaticBody3D.new(); t.add_to_group("target")
 	t.position = Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
-	var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.8; cs.shape = sh; t.add_child(cs)
-	var core := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.6; sm.height = 1.2
-	var cm := StandardMaterial3D.new(); cm.albedo_color = Color(1, 0.2, 0.15); cm.emission_enabled = true; cm.emission = Color(1, 0.15, 0.1); cm.emission_energy_multiplier = 1.5
-	sm.material = cm; core.mesh = sm; t.add_child(core)
-	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.75; tm.outer_radius = 0.9
-	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.95, 0.95, 0.95); tm.material = rm; ring.mesh = tm; ring.rotation.x = PI / 2; t.add_child(ring)
+	var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.85; cs.shape = sh; t.add_child(cs)
+	var m: Node3D = TargetScene.instantiate(); m.scale = Vector3.ONE * 1.4; m.position.y = -1.4; t.add_child(m)
+	var ap: AnimationPlayer = m.find_children("*", "AnimationPlayer", true, false)[0]
+	ap.get_animation("Bob").loop_mode = Animation.LOOP_LINEAR; ap.play("Bob"); ap.seek(rng.randf() * 3.0)
+	t.rotation.y = rng.randf() * TAU
 	t.set_meta("base_y", t.position.y); t.set_meta("phase", rng.randf() * TAU)
 	add_child(t)
 func on_bullet_hit(pos: Vector3, col: Object):
@@ -71,9 +71,8 @@ func boom(pos: Vector3, s: float):
 func restart():
 	score = 0; time_left = 60.0; playing = true; banner.hide()
 func _process(d):
-	var t := Time.get_ticks_msec() / 1000.0
 	for c in get_tree().get_nodes_in_group("target"):
-		c.position.y = c.get_meta("base_y") + sin(t * 2 + c.get_meta("phase")) * 0.3; c.rotation.y += d
+		c.rotation.y += d * 0.3
 	if playing:
 		time_left -= d
 		if time_left <= 0:
