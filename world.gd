@@ -44,9 +44,9 @@ func _ready():
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
-	for i in 8: spawn_target()
+	for i in 10: spawn_target()
 func spawn_target():
-	var a := rng.randf() * TAU; var r := rng.randf_range(10, 45)
+	var a := rng.randf() * TAU; var r := rng.randf_range(8, 30)
 	var x := cos(a) * r; var z := sin(a) * r
 	var t := StaticBody3D.new(); t.add_to_group("target")
 	t.position = Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
@@ -60,7 +60,7 @@ func spawn_target():
 func on_bullet_hit(pos: Vector3, col: Object):
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
 	if col.is_in_group("target") and playing:
-		score += 1; boom(col.global_position, 1.0); col.queue_free(); spawn_target()
+		score += 1; boom(col.global_position, 1.0); plus_one(col.global_position + Vector3.UP * 1.2); col.queue_free(); spawn_target()
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
@@ -79,3 +79,11 @@ func _process(d):
 			time_left = 0; playing = false
 			banner.text = "Time's up!  Score: %d\nFire to play again" % score; banner.show()
 	hud.text = "Score: %d    Time: %d" % [score, ceil(time_left)]
+func plus_one(pos: Vector3):
+	var l := Label3D.new(); l.text = "+1"; l.font_size = 96; l.outline_size = 16
+	l.modulate = Color(1, 0.9, 0.2); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true
+	add_child(l); l.global_position = pos
+	var tw := create_tween().set_parallel()
+	tw.tween_property(l, "global_position", pos + Vector3.UP * 2.0, 1.0)
+	tw.tween_property(l, "modulate:a", 0.0, 1.0).set_delay(0.3)
+	tw.chain().tween_callback(l.queue_free)
