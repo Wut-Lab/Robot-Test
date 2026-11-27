@@ -24,9 +24,29 @@ func _ready():
 var fire_anim: AnimationPlayer
 var fire_btn: Control
 var cooldown := 0.0
+var firing := false
+var fire_id := -1
+const Bullet := preload("res://bullet.gd")
 func fire():
 	if cooldown > 0: return
-	cooldown = 0.8; fire_anim.stop(); fire_anim.play("Fire")
+	var w := get_parent()
+	if not w.playing: w.restart(); cooldown = 0.5; return
+	cooldown = 0.35; fire_anim.stop(); fire_anim.play("Fire")
+	model.rotation.y = pivot.global_rotation.y + PI
+	model.rotation.x = 0
+	var cam := get_viewport().get_camera_3d()
+	var o := cam.global_position; var f := -cam.global_basis.z
+	var q := PhysicsRayQueryParameters3D.create(o, o + f * 150); q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var aim: Vector3 = hit.position if hit else o + f * 150
+	var muzzle: Vector3 = model.find_child("Muzzle brake", true, false).global_position
+	muzzle += model.global_basis.z * 0.3
+	var b := Node3D.new(); b.set_script(Bullet)
+	var vis: Node3D = model.find_child("Projectile", true, false).duplicate()
+	vis.transform = Transform3D.IDENTITY.scaled(Vector3.ONE * 2.0); b.add_child(vis)
+	var dir := (aim - muzzle).normalized()
+	b.vel = dir * 45.0; b.shooter = get_rid()
+	w.add_child(b); b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), muzzle)
 func _on_fire_btn(p: Vector2) -> bool:
 	return fire_btn != null and p.distance_to(fire_btn.position + fire_btn.size / 2) < 60
 var stick_base: Control
@@ -45,7 +65,7 @@ func _unhandled_input(e):
 	if e is InputEventScreenTouch:
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
-			if _on_fire_btn(e.position): fire(); return
+			if _on_fire_btn(e.position): fire_id = e.index; firing = true; return
 			if left and stick_id == -1:
 				stick_id = e.index; stick_origin = e.position
 				_place(stick_base, e.position); _place(stick_knob, e.position)
@@ -54,6 +74,7 @@ func _unhandled_input(e):
 		else:
 			if e.index == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
 			if e.index == look_id: look_id = -1
+			if e.index == fire_id: fire_id = -1; firing = false
 		return
 	if e is InputEventScreenDrag:
 		if e.index == stick_id:
@@ -66,8 +87,11 @@ func _unhandled_input(e):
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		pivot.rotation.y -= e.relative.x * 0.005
 		pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.3)
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: fire()
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_SPACE, KEY_F]: fire()
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			if e.pressed: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		else: firing = e.pressed
+	if e is InputEventKey and not e.echo and e.keycode in [KEY_SPACE, KEY_F]: firing = e.pressed
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
 	var i := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
@@ -77,6 +101,7 @@ func _physics_process(d):
 	dir.y = 0; dir = dir.normalized()
 	velocity.x = dir.x * SPEED * amt; velocity.z = dir.z * SPEED * amt
 	cooldown -= d
+	if firing: fire()
 	if fire_btn: _place(fire_btn, get_viewport().get_visible_rect().size - Vector2(90, 90))
 	if not is_on_floor(): velocity.y -= 20 * d
 	move_and_slide()

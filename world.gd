@@ -1,9 +1,18 @@
 extends Node3D
+var n := FastNoiseLite.new()
+var rng := RandomNumberGenerator.new()
+var score := 0
+var time_left := 60.0
+var playing := true
+var hud: Label
+var banner: Label
+func height(x: float, z: float) -> float:
+	return n.get_noise_2d(x, z) * 6.0 * clamp(Vector2(x, z).length() / 25.0, 0, 1)
 func _ready():
-	var n := FastNoiseLite.new(); n.frequency = 0.02
+	n.frequency = 0.02; rng.randomize()
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var S := 120; var R := 1.5
-	var h = func(x, z): return n.get_noise_2d(x, z) * 6.0 * clamp(Vector2(x, z).length() / 25.0, 0, 1)
+	var h = func(x, z): return height(x, z)
 	for x in range(-S/2, S/2):
 		for z in range(-S/2, S/2):
 			for p in [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]]:
@@ -15,9 +24,9 @@ func _ready():
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
-	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	var trng := RandomNumberGenerator.new(); trng.seed = 7
 	for k in 80:
-		var x = rng.randf_range(-80, 80); var z = rng.randf_range(-80, 80)
+		var x = trng.randf_range(-80, 80); var z = trng.randf_range(-80, 80)
 		if Vector2(x, z).length() < 8: continue
 		var t := MeshInstance3D.new(); var c := CylinderMesh.new()
 		c.top_radius = 0; c.bottom_radius = 1.2; c.height = 4
@@ -25,3 +34,49 @@ func _ready():
 		t.mesh = c; t.position = Vector3(x, h.call(x, z) + 2, z); add_child(t)
 		var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new()
 		sh.radius = 0.6; sh.height = 4; cs.shape = sh; sb.add_child(cs); t.add_child(sb)
+	var cl := CanvasLayer.new(); add_child(cl)
+	hud = Label.new(); hud.position = Vector2(16, 12); hud.add_theme_font_size_override("font_size", 24)
+	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6); cl.add_child(hud)
+	banner = hud.duplicate(); banner.set_anchors_preset(Control.PRESET_CENTER); banner.position = Vector2.ZERO
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 36); banner.hide(); cl.add_child(banner)
+	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
+	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
+	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
+	for i in 8: spawn_target()
+func spawn_target():
+	var a := rng.randf() * TAU; var r := rng.randf_range(10, 45)
+	var x := cos(a) * r; var z := sin(a) * r
+	var t := StaticBody3D.new(); t.add_to_group("target")
+	t.position = Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
+	var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.8; cs.shape = sh; t.add_child(cs)
+	var core := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.6; sm.height = 1.2
+	var cm := StandardMaterial3D.new(); cm.albedo_color = Color(1, 0.2, 0.15); cm.emission_enabled = true; cm.emission = Color(1, 0.15, 0.1); cm.emission_energy_multiplier = 1.5
+	sm.material = cm; core.mesh = sm; t.add_child(core)
+	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.75; tm.outer_radius = 0.9
+	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.95, 0.95, 0.95); tm.material = rm; ring.mesh = tm; ring.rotation.x = PI / 2; t.add_child(ring)
+	t.set_meta("base_y", t.position.y); t.set_meta("phase", rng.randf() * TAU)
+	add_child(t)
+func on_bullet_hit(pos: Vector3, col: Object):
+	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
+	if col.is_in_group("target") and playing:
+		score += 1; boom(col.global_position, 1.0); col.queue_free(); spawn_target()
+func boom(pos: Vector3, s: float):
+	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat; m.mesh = sm; add_child(m); m.global_position = pos; m.scale = Vector3.ONE * 0.2 * s
+	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
+func restart():
+	score = 0; time_left = 60.0; playing = true; banner.hide()
+func _process(d):
+	var t := Time.get_ticks_msec() / 1000.0
+	for c in get_tree().get_nodes_in_group("target"):
+		c.position.y = c.get_meta("base_y") + sin(t * 2 + c.get_meta("phase")) * 0.3; c.rotation.y += d
+	if playing:
+		time_left -= d
+		if time_left <= 0:
+			time_left = 0; playing = false
+			banner.text = "Time's up!  Score: %d\nFire to play again" % score; banner.show()
+	hud.text = "Score: %d    Time: %d" % [score, ceil(time_left)]
