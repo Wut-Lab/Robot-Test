@@ -30,16 +30,7 @@ func _ready():
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
-	var trng := RandomNumberGenerator.new(); trng.seed = 7
-	for k in 80:
-		var x = trng.randf_range(-80, 80); var z = trng.randf_range(-80, 80)
-		if Vector2(x, z).length() < 8: continue
-		var t := MeshInstance3D.new(); var c := CylinderMesh.new()
-		c.top_radius = 0; c.bottom_radius = 1.2; c.height = 4
-		var tm := StandardMaterial3D.new(); tm.albedo_color = Color(0.15, 0.4, 0.2); c.material = tm
-		t.mesh = c; t.position = Vector3(x, h.call(x, z) + 2, z); add_child(t)
-		var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new()
-		sh.radius = 0.6; sh.height = 4; cs.shape = sh; sb.add_child(cs); t.add_child(sb)
+	Trees.plant(self, h, 110, 7)
 	var cl := CanvasLayer.new(); add_child(cl)
 	hud = Label.new(); hud.add_theme_font_size_override("font_size", 28)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
