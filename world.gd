@@ -65,9 +65,9 @@ func _ready():
 func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> CharacterBody3D:
 	var w := CharacterBody3D.new(); w.name = nm; w.collision_layer = 2; w.set_script(load("res://walker.gd"))
 	w.arm_name = arm; w.arm_sign = sgn
-	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.3; cap.height = 1.8
-	wc.shape = cap; wc.position.y = 0.9; w.add_child(wc)
-	var wm: Node3D = load(path).instantiate(); wm.name = "Model"; w.add_child(wm)
+	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.45; cap.height = 2.7
+	wc.shape = cap; wc.position.y = 1.35; w.add_child(wc)
+	var wm: Node3D = load(path).instantiate(); wm.name = "Model"; wm.scale = Vector3.ONE * 1.5; w.add_child(wm)
 	w.position = Vector3(at.x, height(at.x, at.z) + 1, at.z); add_child(w)
 	return w
 func sfx(name: String, pos = null, db := 0.0):

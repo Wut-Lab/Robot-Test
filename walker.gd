@@ -1,6 +1,7 @@
 extends CharacterBody3D
 # Wandering robot. The leader picks spots to walk to; a follower walks at its side.
 # Now and then the pair stops and holds hands.
+const SIZE := 1.5
 var leader: CharacterBody3D = null
 var follower: CharacterBody3D = null
 var arm_name := ""
@@ -57,13 +58,13 @@ func _lead(d):
 	else:
 		# don't outrun the follower
 		var slow: float = 0.5 if follower and follower.far else 1.0
-		_walk(to.normalized(), 1.6 * slow, d)
+		_walk(to.normalized(), 1.6 * SIZE * slow, d)
 		if is_on_wall(): _pick()
 func _follow(d):
-	var side: Vector3 = leader.model.global_basis.orthonormalized() * Vector3(-0.9, 0, 0)
+	var side: Vector3 = leader.model.global_basis.orthonormalized() * Vector3(-0.9 * SIZE, 0, 0)
 	var to: Vector3 = leader.global_position + side - global_position; to.y = 0
-	at_slot = to.length() < 0.2; far = to.length() > 0.6
-	if to.length() > 0.12: _walk(to.normalized(), min(2.6, to.length() * 5.0), d)
+	at_slot = to.length() < 0.2 * SIZE; far = to.length() > 0.6 * SIZE
+	if to.length() > 0.12 * SIZE: _walk(to.normalized(), min(2.6 * SIZE, to.length() * 5.0), d)
 	else: _face(leader.model.rotation.y, d)
 func _moving() -> bool: return Vector2(velocity.x, velocity.z).length() > 0.1
 func _pose():
