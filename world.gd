@@ -1,6 +1,9 @@
 extends Node3D
 const TargetScene := preload("res://target.glb")
 var n := FastNoiseLite.new()
+var ridge := FastNoiseLite.new()  # mountain ridges
+var mask := FastNoiseLite.new()   # where mountains rise
+const CAP := 58.0  # highest the drone may fly
 var rng := RandomNumberGenerator.new()
 var score := 0
 var time_left := 60.0
@@ -13,24 +16,34 @@ var score_lbl: Label
 var hud: Label
 var banner: Label
 func height(x: float, z: float) -> float:
-	return n.get_noise_2d(x, z) * 6.0 * clamp(Vector2(x, z).length() / 25.0, 0, 1)
+	# gentle hills, flat near the start, with random mountain ranges further out
+	var d := Vector2(x, z).length()
+	var hills: float = n.get_noise_2d(x, z) * 6.0 * clamp(d / 25.0, 0, 1)
+	var r: float = 1.0 - abs(ridge.get_noise_2d(x, z))
+	var m := clampf(mask.get_noise_2d(x, z) * 1.8 + 0.2, 0, 1)
+	return hills + r * r * 46.0 * m * smoothstep(38.0, 80.0, d)
 func _ready():
-	n.frequency = 0.02; rng.randomize()
+	rng.randomize()
+	n.seed = rng.randi(); ridge.seed = rng.randi(); mask.seed = rng.randi()
+	n.frequency = 0.02; ridge.frequency = 0.011; mask.frequency = 0.012
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var S := 120; var R := 1.5
+	var S := 160; var R := 1.5
 	var h = func(x, z): return height(x, z)
 	for x in range(-S/2, S/2):
 		for z in range(-S/2, S/2):
 			for p in [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]]:
 				var px = (x + p[0]) * R; var pz = (z + p[1]) * R
 				var y = h.call(px, pz)
-				st.set_color(Color(0.3, 0.55, 0.25).lerp(Color(0.6, 0.55, 0.45), clamp(y / 6.0, 0, 1)))
+				var col := Color(0.3, 0.55, 0.25).lerp(Color(0.6, 0.55, 0.45), clamp(y / 6.0, 0, 1))
+				col = col.lerp(Color(0.36, 0.34, 0.33), smoothstep(8.0, 16.0, y))  # rock
+				col = col.lerp(Color(0.95, 0.96, 1.0), smoothstep(30.0, 34.0, y + n.get_noise_2d(px * 4, pz * 4) * 3))  # snow
+				st.set_color(col)
 				st.add_vertex(Vector3(px, y, pz))
 	st.generate_normals()
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
-	Trees.plant(self, h, 110, 7)
+	Trees.plant(self, h, 150, rng.randi())
 	var cl := CanvasLayer.new(); add_child(cl)
 	hud = Label.new(); hud.add_theme_font_size_override("font_size", 28)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)

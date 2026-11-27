@@ -153,10 +153,11 @@ func _physics_process(d):
 	var v := float(Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_Q) or down_id != -1)
 	velocity.y = v * 4.0
 	hum.pitch_scale = lerp(hum.pitch_scale, 1.0 + 0.3 * amt + 0.2 * abs(v), 4 * d)
-	if global_position.y > 40 and v > 0: velocity.y = 0
+	if global_position.y > get_parent().CAP - 2 and v > 0: velocity.y = 0  # height cap
 	move_and_slide()
 	var hp := Vector2(global_position.x, global_position.z)
-	if hp.length() > 80: hp = hp.limit_length(80); global_position.x = hp.x; global_position.z = hp.y
+	if global_position.y > get_parent().CAP: global_position.y = get_parent().CAP
+	if hp.length() > 108: hp = hp.limit_length(108); global_position.x = hp.x; global_position.z = hp.y
 	# drone always faces where you aim; lean into movement
 	model.rotation.y = lerp_angle(model.rotation.y, pivot.global_rotation.y + PI, 10 * d)
 	model.rotation.x = lerp(model.rotation.x, -0.15 * i.y, 5 * d)

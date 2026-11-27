@@ -121,9 +121,11 @@ static func plant(parent: Node3D, height: Callable, n: int, seed: int):
 	var tries := 0
 	while placed.size() < n and tries < n * 20:
 		tries += 1
-		var x := rng.randf_range(-85, 85); var z := rng.randf_range(-85, 85)
+		var x := rng.randf_range(-112, 112); var z := rng.randf_range(-112, 112)
 		var p := Vector2(x, z)
-		if p.length() < 9: continue
+		if p.length() < 9 or height.call(x, z) > 14: continue
+		var slope: float = abs(height.call(x + 1, z) - height.call(x - 1, z)) + abs(height.call(x, z + 1) - height.call(x, z - 1))
+		if slope > 1.6: continue
 		var ok := true
 		for q in placed:
 			if p.distance_to(q) < 3.5: ok = false; break
