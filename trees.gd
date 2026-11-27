@@ -110,38 +110,79 @@ static func broadleaf(seed: int) -> ArrayMesh:
 	_blob(st, rng, top + Vector3(0.6, 2.2, -0.3), Vector3(1.2, 1.0, 1.2), greens[1].lightened(0.08))
 	return st.commit()
 
-# Scatter n trees of each kind as MultiMeshes and give each a trunk collider.
-static func plant(parent: Node3D, height: Callable, n: int, seed: int):
+# Rock pile: a few lumpy boulders; ore rocks carry glowing orange crystals.
+static func _crystal(st, base: Vector3, dir: Vector3, ln: float, w: float, col: Color):
+	var u := dir.cross(Vector3.UP if abs(dir.y) < 0.9 else Vector3.RIGHT).normalized() * w
+	var v := dir.cross(u).normalized() * w
+	var tip := base + dir * ln; var bot := base - dir * 0.2
+	var ring := [base + u, base + v, base - u, base - v]
+	for k in 4:
+		var a: Vector3 = ring[k]; var b: Vector3 = ring[(k + 1) % 4]
+		_tri(st, tip, b, a, col.lightened(0.15 * (k % 2))); _tri(st, bot, a, b, col.darkened(0.2))
+
+static func rock(seed: int, ore: bool) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new(); rng.seed = seed
-	var mat := StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.roughness = 0.9
-	var kinds := [pine(1), pine(2), pine(3), broadleaf(4), broadleaf(5), broadleaf(6)]
-	var xf := []; for k in kinds: xf.append([])
-	var col := StaticBody3D.new(); parent.add_child(col)
-	var placed := []
-	var tries := 0
-	while placed.size() < n and tries < n * 20:
-		tries += 1
-		var x := rng.randf_range(-112, 112); var z := rng.randf_range(-112, 112)
-		var p := Vector2(x, z)
-		if p.length() < 9 or height.call(x, z) > 14: continue
-		var slope: float = abs(height.call(x + 1, z) - height.call(x - 1, z)) + abs(height.call(x, z + 1) - height.call(x, z - 1))
-		if slope > 1.6: continue
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var grey := Color(0.45, 0.44, 0.42)
+	_blob(st, rng, Vector3(0, 0.55, 0), Vector3(1.3, 0.95, 1.1), grey)
+	_blob(st, rng, Vector3(0.95, 0.3, 0.45), Vector3(0.7, 0.5, 0.6), grey.darkened(0.12))
+	_blob(st, rng, Vector3(-0.7, 0.25, -0.7), Vector3(0.55, 0.42, 0.5), grey.lightened(0.06))
+	if ore:
+		for i in 7:
+			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.3, 1), rng.randf_range(-1, 1)).normalized()
+			var base := Vector3(0, 0.55, 0) + d * Vector3(1.2, 0.85, 1.0)
+			_crystal(st, base, (d + Vector3.UP * 0.4).normalized(), rng.randf_range(0.45, 0.8), rng.randf_range(0.1, 0.17), Color(1.0, 0.55, 0.12))
+	return st.commit()
+
+static func _spot(rng, height: Callable, placed: Array, near: bool, maxh: float, maxslope: float):
+	for t in 40:
+		var p := Vector2(rng.randf_range(-112, 112), rng.randf_range(-112, 112))
+		if near: p = Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(12, 22)
+		if p.length() < 9 or height.call(p.x, p.y) > maxh: continue
+		var slope: float = abs(height.call(p.x + 1, p.y) - height.call(p.x - 1, p.y)) + abs(height.call(p.x, p.y + 1) - height.call(p.x, p.y - 1))
+		if slope > maxslope: continue
 		var ok := true
 		for q in placed:
 			if p.distance_to(q) < 3.5: ok = false; break
 		if not ok: continue
-		placed.append(p)
-		var kind := rng.randi() % kinds.size()
+		placed.append(p); return p
+	return null
+
+# Scatter trees and rock piles as MultiMeshes. Each one gets its own body in group "res"
+# so the collector beam can break it down (see world.collect).
+static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, seed: int):
+	var rng := RandomNumberGenerator.new(); rng.seed = seed
+	var mat := StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.roughness = 0.9
+	var kinds := [pine(1), pine(2), pine(3), broadleaf(4), broadleaf(5), broadleaf(6), rock(7, false), rock(8, false), rock(9, true), rock(10, true)]
+	var xf := []; var bodies := []
+	for k in kinds: xf.append([]); bodies.append([])
+	var placed := []
+	for i in n_trees + n_rocks:
+		var is_rock := i >= n_trees
+		var ri := i - n_trees
+		var p = _spot(rng, height, placed, is_rock and ri < 4, 30.0 if is_rock else 14.0, 3.0 if is_rock else 1.6)
+		if p == null: continue
+		var ore := is_rock and (rng.randf() < 0.3 or ri == 3)
+		var kind: int = (6 + rng.randi() % 2 + (2 if ore else 0)) if is_rock else rng.randi() % 6
 		var s := rng.randf_range(0.8, 1.25)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.1), s))
-		var y: float = height.call(x, z) - 0.15
-		xf[kind].append(Transform3D(b, Vector3(x, y, z)))
-		var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new()
-		sh.radius = 0.45 * s; sh.height = 6 * s; cs.shape = sh
-		cs.position = Vector3(x, y + 3 * s, z); col.add_child(cs)
+		var t := Transform3D(b, Vector3(p.x, height.call(p.x, p.y) - (0.3 if is_rock else 0.15), p.y))
+		var body := StaticBody3D.new(); body.add_to_group("res")
+		var cs := CollisionShape3D.new()
+		if is_rock:
+			var sh := SphereShape3D.new(); sh.radius = 1.3 * s; cs.shape = sh; cs.position.y = 0.6 * s
+		else:
+			var sh := CylinderShape3D.new(); sh.radius = 0.45 * s; sh.height = 6 * s; cs.shape = sh; cs.position.y = 3 * s
+		body.position = t.origin; body.add_child(cs); parent.add_child(body)
+		var give := {"wood": roundi(5 * s)}
+		if is_rock: give = {"ore": rng.randi_range(2, 3), "stone": 1} if ore else {"stone": roundi(4 * s)}
+		body.set_meta("give", give); body.set_meta("tough", (3.5 if ore else 2.5) if is_rock else 2.0)
+		body.set_meta("prog", 0.0); body.set_meta("xf", t); body.set_meta("idx", xf[kind].size())
+		xf[kind].append(t); bodies[kind].append(body)
 	for i in kinds.size():
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kinds[i]; mm.instance_count = xf[i].size()
 		for j in xf[i].size(): mm.set_instance_transform(j, xf[i][j])
+		for body in bodies[i]: body.set_meta("mm", mm)
 		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = mat
 		parent.add_child(mmi)

@@ -5,16 +5,18 @@ var ridge := FastNoiseLite.new()  # mountain ridges
 var mask := FastNoiseLite.new()   # where mountains rise
 const CAP := 58.0  # highest the drone may fly
 var rng := RandomNumberGenerator.new()
-var score := 0
-var time_left := 60.0
 var state := "start"
-var best := 0
 var touch := DisplayServer.is_touchscreen_available()
-var over_t := 0.0
 var free_t := 0.0
-static var autostart := false  # set when replaying, so the fresh map starts right away
-var score_lbl: Label
+var inv := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0}   # carried by the drone
+var bank := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0}  # stored at the pad
+const RES_COL := {"wood": Color(0.85, 0.6, 0.3), "stone": Color(0.8, 0.8, 0.82), "ore": Color(1, 0.6, 0.15), "scrap": Color(0.6, 0.85, 1)}
+var pad_pos := Vector3.ZERO
 var hud: Label
+var toast_t := 0.0
+var inv_lbl: Label
+var bat_bar: ProgressBar
+var hull_bar: ProgressBar
 var banner: Label
 func height(x: float, z: float) -> float:
 	# gentle hills, flat near the start, with random mountain ranges further out
@@ -44,31 +46,94 @@ func _ready():
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
-	Trees.plant(self, h, 150, rng.randi())
+	Trees.plant(self, h, 150, 70, rng.randi())
+	_pad()
 	var cl := CanvasLayer.new(); add_child(cl)
-	hud = Label.new(); hud.add_theme_font_size_override("font_size", 28)
+	hud = Label.new(); hud.add_theme_font_size_override("font_size", 24)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
 	hud.set_anchors_preset(Control.PRESET_CENTER_TOP); hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; hud.position.y = 12; cl.add_child(hud)
-	score_lbl = hud.duplicate(); score_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	score_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	score_lbl.offset_right = -20; score_lbl.offset_top = 12; cl.add_child(score_lbl)
-	var cf := ConfigFile.new()
-	if cf.load("user://best.cfg") == OK: best = cf.get_value("s", "best", 0)
+	inv_lbl = hud.duplicate(); inv_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT); inv_lbl.add_theme_font_size_override("font_size", 20)
+	inv_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; inv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inv_lbl.offset_right = -20; inv_lbl.offset_top = 12; cl.add_child(inv_lbl)
+	bat_bar = _bar(cl, 14, Color(0.3, 0.85, 1.0)); hull_bar = _bar(cl, 48, Color(0.95, 0.45, 0.3))
 	banner = hud.duplicate(); banner.set_anchors_preset(Control.PRESET_CENTER); banner.position = Vector2.ZERO
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 26)
+	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
 	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
-	if autostart: autostart = false; restart()
-	else: show_start()
+	show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
-	for i in 10: spawn_target()
+	for i in 5: spawn_target()
 	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
+func _bar(cl: CanvasLayer, y: float, col: Color) -> ProgressBar:
+	var b := ProgressBar.new(); b.show_percentage = false; b.position = Vector2(20, y); b.size = Vector2(230, 28)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.5); bg.set_corner_radius_all(6)
+	var fg := StyleBoxFlat.new(); fg.bg_color = col; fg.set_corner_radius_all(6)
+	b.add_theme_stylebox_override("background", bg); b.add_theme_stylebox_override("fill", fg)
+	var l := Label.new(); l.name = "L"; l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color.BLACK); l.add_theme_constant_override("outline_size", 5)
+	b.add_child(l); cl.add_child(b); return b
+func _pad():
+	# charging pad at the start: recharges the battery and stores what you carry
+	pad_pos = Vector3(0, height(0, 0), 0)
+	var body := StaticBody3D.new(); body.position = pad_pos; add_child(body)
+	var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new(); sh.radius = 1.8; sh.height = 0.3; cs.shape = sh; body.add_child(cs)
+	var disc := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 1.8; cm.bottom_radius = 2.0; cm.height = 0.3
+	var dm := StandardMaterial3D.new(); dm.albedo_color = Color(0.22, 0.24, 0.28); dm.metallic = 0.5; cm.material = dm
+	disc.mesh = cm; body.add_child(disc)
+	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.25; tm.outer_radius = 1.45
+	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.3, 0.9, 1); rm.emission_enabled = true; rm.emission = Color(0.2, 0.8, 1); rm.emission_energy_multiplier = 2.0
+	tm.material = rm; ring.mesh = tm; ring.position.y = 0.16; ring.scale.y = 0.3; body.add_child(ring)
+func toast(t: String, secs := 2.5): hud.text = t; toast_t = secs
+func add_res(give: Dictionary, pos: Vector3):
+	var parts := []
+	for k in give:
+		if give[k] <= 0: continue
+		inv[k] += give[k]; parts.append("+%d %s" % [give[k], k])
+	float_text(pos, "  ".join(parts), RES_COL[give.keys()[0]])
+func deposit():
+	var any := false
+	for k in inv:
+		if inv[k] > 0: bank[k] += inv[k]; inv[k] = 0; any = true
+	if any: sfx("ding", null, -6); toast("Resources stored at base")
+func drone_lost():
+	var p = $Player
+	boom(p.global_position, 1.5); sfx("boom")
+	for k in inv: inv[k] = 0
+	p.global_position = pad_pos + Vector3(0, 3, 0); p.velocity = Vector3.ZERO
+	p.hull = p.max_hull; p.battery = p.max_battery
+	toast("Drone destroyed! Carried resources lost.", 4.0)
+func collect(b: Node3D, k: float, at: Vector3):
+	# the beam breaks a tree or rock down; it shrinks and shakes, bits fly to the drone
+	if b.get_meta("prog") >= 1.0: return
+	var p: float = b.get_meta("prog") + k / b.get_meta("tough")
+	b.set_meta("prog", p)
+	var mm: MultiMesh = b.get_meta("mm"); var xf: Transform3D = b.get_meta("xf"); var idx: int = b.get_meta("idx")
+	var give: Dictionary = b.get_meta("give")
+	var col: Color = RES_COL[give.keys()[0]]
+	if p >= 1.0:
+		mm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * 0.001), xf.origin))
+		for i in 6: _bit(at + Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1.5), rng.randf_range(-1, 1)), col)
+		add_res(give, at + Vector3.UP); sfx("ding", null, -8); b.remove_from_group("res"); b.queue_free(); return
+	var sh := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.06
+	mm.set_instance_transform(idx, Transform3D(xf.basis * (1.0 - 0.45 * p), xf.origin + sh))
+	if rng.randf() < k * 5.0: _bit(at, col)
+func _bit(from: Vector3, col: Color):
+	var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3.ONE * 0.18
+	var mat := StandardMaterial3D.new(); mat.albedo_color = col; mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.material = mat; m.mesh = bm; add_child(m); m.global_position = from
+	m.rotation = Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU
+	var p: Node3D = $Player
+	var tw := m.create_tween()
+	tw.tween_method(func(t: float): m.global_position = from.lerp(p.global_position + Vector3.UP * 0.5, t * t); m.scale = Vector3.ONE * (1.0 - t * 0.7), 0.0, 1.0, 0.45)
+	tw.tween_callback(m.queue_free)
 func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> CharacterBody3D:
 	var w := CharacterBody3D.new(); w.name = nm; w.collision_layer = 2; w.set_script(load("res://walker.gd"))
 	w.arm_name = arm; w.arm_sign = sgn
@@ -101,7 +166,9 @@ func on_bullet_hit(pos: Vector3, col: Object):
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
 	sfx("boom", pos, 0.0 if col.is_in_group("target") else -8.0)
 	if col.is_in_group("target") and state == "playing":
-		score += 1; boom(col.global_position, 1.0); plus_one(col.global_position + Vector3.UP * 1.2); sfx("ding", null, -4); col.queue_free(); spawn_target()
+		boom(col.global_position, 1.0); sfx("ding", null, -4)
+		add_res({"wood": rng.randi_range(2, 4), "stone": rng.randi_range(1, 3), "ore": rng.randi_range(0, 1), "scrap": rng.randi_range(1, 2)}, col.global_position + Vector3.UP * 1.2)
+		col.queue_free()
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
@@ -110,44 +177,40 @@ func boom(pos: Vector3, s: float):
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
 func show_start():
-	var t := "DRONE GUNNER\nPop as many balloon targets as you can in 60 seconds!\n\n"
-	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot (slide it to aim)   •   ▲ ▼ fly up / down\n\nTap to start"
-	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
+	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies.\nLand on the glowing pad to recharge and store what you carry.\n\n"
+	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks\n▲ ▼ fly up / down\n\nTap to start"
+	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
 	banner.text = t; banner.show()
-func restart():
-	score = 0; time_left = 60.0; state = "playing"; banner.hide()
-	$Player.firing = false; $Player.cooldown = 0.3
 func _unhandled_input(e):
 	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
 	if not press: return
-	if state == "start": restart()
-	elif state == "over" and over_t <= 0:
-		# every new round gets a freshly generated map
-		autostart = true; get_tree().reload_current_scene()
+	if state == "start": state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 	elif state == "paused": state = "playing"; banner.hide(); $Player.firing = false
 func _process(d):
 	for c in get_tree().get_nodes_in_group("target"):
 		c.rotation.y += d * 0.3
-	over_t -= d
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0
 	if state == "playing" and free_t > 0.5:
 		state = "paused"; banner.text = "PAUSED\n\nClick to resume"; banner.show()
-	if state == "playing":
-		time_left -= d
-		if time_left <= 0:
-			time_left = 0; state = "over"; over_t = 1.0; $Player.firing = false
-			var nb := score > best
-			if nb:
-				best = score; var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.save("user://best.cfg")
-			banner.text = "TIME'S UP!\n\nScore: %d%s\n\n%s to play again" % [score, "   NEW BEST!" if nb else "", "Tap" if touch else "Click"]
-			banner.show()
-	hud.text = "%d" % ceil(time_left)
-	score_lbl.text = "Score: %d\nBest: %d" % [score, best]
-func plus_one(pos: Vector3):
-	var l := Label3D.new(); l.text = "+1"; l.font_size = 96; l.outline_size = 16
-	l.modulate = Color(1, 0.9, 0.2); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true
+	var p = $Player
+	var bf: float = p.battery / p.max_battery
+	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100
+	bat_bar.get_node("L").text = "BATTERY %d%%%s" % [roundi(bf * 100), "  ⚡" if p.charging else ""]
+	hull_bar.get_node("L").text = "HULL %d%%" % roundi(p.hull / p.max_hull * 100)
+	bat_bar.modulate.a = 1.0 if bf > 0.2 or p.charging else 0.5 + 0.5 * absf(sin(Time.get_ticks_msec() * 0.008))
+	toast_t -= d
+	if toast_t <= 0:
+		hud.text = ""
+		if state == "playing" and bf <= 0: hud.text = "Battery empty! Limp back to the pad"
+		elif state == "playing" and bf < 0.2: hud.text = "Battery low, return to the pad"
+	var t := ""
+	for k in inv: t += "%s %d   (base %d)\n" % [k.capitalize(), inv[k], bank[k]]
+	inv_lbl.text = t
+func float_text(pos: Vector3, text: String, col := Color(1, 0.9, 0.2)):
+	var l := Label3D.new(); l.text = text; l.font_size = 64; l.outline_size = 12
+	l.modulate = col; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true
 	add_child(l); l.global_position = pos
 	var tw := create_tween().set_parallel()
-	tw.tween_property(l, "global_position", pos + Vector3.UP * 2.0, 1.0)
-	tw.tween_property(l, "modulate:a", 0.0, 1.0).set_delay(0.3)
+	tw.tween_property(l, "global_position", pos + Vector3.UP * 2.0, 1.2)
+	tw.tween_property(l, "modulate:a", 0.0, 1.2).set_delay(0.4)
 	tw.chain().tween_callback(l.queue_free)
