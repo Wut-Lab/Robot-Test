@@ -107,8 +107,8 @@ func _unhandled_input(e):
 			var v: Vector2 = (e.position - stick_origin).limit_length(70)
 			stick_vec = v / 70; _place(stick_knob, stick_origin + v)
 		elif e.index == look_id or e.index == fire_id:
-			pivot.rotation.y -= e.relative.x * 0.005
-			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.6)
+			pivot.rotation.y -= e.relative.x * 0.00375
+			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.00375, -1.2, 0.6)
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		pivot.rotation.y -= e.relative.x * 0.005
