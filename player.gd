@@ -12,6 +12,9 @@ func _ready():
 	fire_anim.root_node = anim.root_node
 	var lib := AnimationLibrary.new(); lib.add_animation("Fire", anim.get_animation("Fire"))
 	fire_anim.add_animation_library("", lib)
+	hum = AudioStreamPlayer.new(); var hs: AudioStreamWAV = load("res://sfx/hum.wav").duplicate()
+	hs.loop_mode = AudioStreamWAV.LOOP_FORWARD; hs.loop_end = hs.data.size() / 2
+	hum.stream = hs; hum.volume_db = -20; add_child(hum); hum.play()
 	if not DisplayServer.is_touchscreen_available(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var cl := CanvasLayer.new(); add_child(cl)
 	stick_base = _circle(70, Color(1,1,1,0.15)); stick_knob = _circle(32, Color(1,1,1,0.4))
@@ -32,6 +35,7 @@ var down_btn: Control
 var up_id := -1
 var down_id := -1
 var fire_anim: AnimationPlayer
+var hum: AudioStreamPlayer
 var fire_btn: Control
 var cooldown := 0.0
 var firing := false
@@ -54,6 +58,12 @@ func fire():
 	var b := Node3D.new(); b.set_script(Bullet)
 	var vis: Node3D = model.find_child("Projectile", true, false).duplicate()
 	vis.transform = Transform3D.IDENTITY.scaled(Vector3.ONE * 4.5); b.add_child(vis)
+	for mi in vis.find_children("*", "MeshInstance3D", true, false):
+		var om := StandardMaterial3D.new(); om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		om.albedo_color = Color(1, 0.55, 0.1) if "core" in mi.name else Color(1, 0.4, 0.05, 0.5)
+		if not "core" in mi.name: om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mi.material_override = om
+	w.sfx("shoot", null, -6)
 	var dir := (aim - muzzle).normalized()
 	b.vel = dir * 45.0; b.shooter = get_rid()
 	w.add_child(b); b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), muzzle)
@@ -124,6 +134,7 @@ func _physics_process(d):
 		_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
 	var v := float(Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_Q) or down_id != -1)
 	velocity.y = v * 4.0
+	hum.pitch_scale = lerp(hum.pitch_scale, 1.0 + 0.3 * amt + 0.2 * abs(v), 4 * d)
 	if global_position.y > 40 and v > 0: velocity.y = 0
 	move_and_slide()
 	if dir: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10 * d)

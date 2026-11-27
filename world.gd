@@ -45,6 +45,19 @@ func _ready():
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
 	for i in 10: spawn_target()
+	var w := CharacterBody3D.new(); w.name = "Walker"; w.set_script(load("res://walker.gd"))
+	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.4; cap.height = 1.8
+	wc.shape = cap; wc.position.y = 0.9; w.add_child(wc)
+	var wm: Node3D = load("res://walker.glb").instantiate(); wm.name = "Model"; w.add_child(wm)
+	w.position = Vector3(5, height(5, 5) + 1, 5); add_child(w)
+func sfx(name: String, pos = null, db := 0.0):
+	var p: Node
+	if pos == null: p = AudioStreamPlayer.new()
+	else: p = AudioStreamPlayer3D.new(); p.unit_size = 6
+	p.stream = load("res://sfx/%s.wav" % name); p.volume_db = db
+	add_child(p)
+	if pos != null: p.global_position = pos
+	p.play(); p.finished.connect(p.queue_free)
 func spawn_target():
 	var a := rng.randf() * TAU; var r := rng.randf_range(8, 30)
 	var x := cos(a) * r; var z := sin(a) * r
@@ -59,8 +72,9 @@ func spawn_target():
 	add_child(t)
 func on_bullet_hit(pos: Vector3, col: Object):
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
+	sfx("boom", pos, 0.0 if col.is_in_group("target") else -8.0)
 	if col.is_in_group("target") and playing:
-		score += 1; boom(col.global_position, 1.0); plus_one(col.global_position + Vector3.UP * 1.2); col.queue_free(); spawn_target()
+		score += 1; boom(col.global_position, 1.0); plus_one(col.global_position + Vector3.UP * 1.2); sfx("ding", null, -4); col.queue_free(); spawn_target()
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
