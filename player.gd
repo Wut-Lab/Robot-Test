@@ -21,6 +21,16 @@ func _ready():
 		var l := Label.new(); l.text = "FIRE"; l.size = fire_btn.size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		fire_btn.add_child(l)
+		up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
+func _btn(cl: CanvasLayer, r: float, t: String) -> Control:
+	var b := _circle(r, Color(1,1,1,0.25)); cl.add_child(b)
+	var l := Label.new(); l.text = t; l.size = b.size; l.add_theme_font_size_override("font_size", 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(l); return b
+var up_btn: Control
+var down_btn: Control
+var up_id := -1
+var down_id := -1
 var fire_anim: AnimationPlayer
 var fire_btn: Control
 var cooldown := 0.0
@@ -43,10 +53,12 @@ func fire():
 	muzzle += model.global_basis.z * 0.3
 	var b := Node3D.new(); b.set_script(Bullet)
 	var vis: Node3D = model.find_child("Projectile", true, false).duplicate()
-	vis.transform = Transform3D.IDENTITY.scaled(Vector3.ONE * 2.0); b.add_child(vis)
+	vis.transform = Transform3D.IDENTITY.scaled(Vector3.ONE * 4.5); b.add_child(vis)
 	var dir := (aim - muzzle).normalized()
 	b.vel = dir * 45.0; b.shooter = get_rid()
 	w.add_child(b); b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), muzzle)
+func _hit(b: Control, p: Vector2) -> bool:
+	return b != null and p.distance_to(b.position + b.size / 2) < b.size.x / 2 + 12
 func _on_fire_btn(p: Vector2) -> bool:
 	return fire_btn != null and p.distance_to(fire_btn.position + fire_btn.size / 2) < 60
 var stick_base: Control
@@ -66,6 +78,8 @@ func _unhandled_input(e):
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
 			if _on_fire_btn(e.position): fire_id = e.index; firing = true; return
+			if _hit(up_btn, e.position): up_id = e.index; return
+			if _hit(down_btn, e.position): down_id = e.index; return
 			if left and stick_id == -1:
 				stick_id = e.index; stick_origin = e.position
 				_place(stick_base, e.position); _place(stick_knob, e.position)
@@ -75,14 +89,16 @@ func _unhandled_input(e):
 			if e.index == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
 			if e.index == look_id: look_id = -1
 			if e.index == fire_id: fire_id = -1; firing = false
+			if e.index == up_id: up_id = -1
+			if e.index == down_id: down_id = -1
 		return
 	if e is InputEventScreenDrag:
 		if e.index == stick_id:
 			var v: Vector2 = (e.position - stick_origin).limit_length(70)
 			stick_vec = v / 70; _place(stick_knob, stick_origin + v)
 		elif e.index == look_id:
-			pivot.rotation.y -= e.relative.x * 0.008
-			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.008, -1.2, 0.3)
+			pivot.rotation.y -= e.relative.x * 0.005
+			pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.3)
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		pivot.rotation.y -= e.relative.x * 0.005
@@ -102,8 +118,13 @@ func _physics_process(d):
 	velocity.x = dir.x * SPEED * amt; velocity.z = dir.z * SPEED * amt
 	cooldown -= d
 	if firing: fire()
-	if fire_btn: _place(fire_btn, get_viewport().get_visible_rect().size - Vector2(90, 90))
-	if not is_on_floor(): velocity.y -= 20 * d
+	var vs := get_viewport().get_visible_rect().size
+	if fire_btn:
+		_place(fire_btn, vs - Vector2(90, 90))
+		_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
+	var v := float(Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_Q) or down_id != -1)
+	velocity.y = v * 4.0
+	if global_position.y > 40 and v > 0: velocity.y = 0
 	move_and_slide()
 	if dir: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10 * d)
 	model.rotation.x = lerp(model.rotation.x, 0.15 * amt, 5 * d)
