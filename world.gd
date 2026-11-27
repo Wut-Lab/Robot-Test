@@ -12,6 +12,7 @@ var best := 0
 var touch := DisplayServer.is_touchscreen_available()
 var over_t := 0.0
 var free_t := 0.0
+static var autostart := false  # set when replaying, so the fresh map starts right away
 var score_lbl: Label
 var hud: Label
 var banner: Label
@@ -58,7 +59,9 @@ func _ready():
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 26)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
-	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner); show_start()
+	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
+	if autostart: autostart = false; restart()
+	else: show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
@@ -117,7 +120,10 @@ func restart():
 func _unhandled_input(e):
 	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
 	if not press: return
-	if state == "start" or (state == "over" and over_t <= 0): restart()
+	if state == "start": restart()
+	elif state == "over" and over_t <= 0:
+		# every new round gets a freshly generated map
+		autostart = true; get_tree().reload_current_scene()
 	elif state == "paused": state = "playing"; banner.hide(); $Player.firing = false
 func _process(d):
 	for c in get_tree().get_nodes_in_group("target"):
