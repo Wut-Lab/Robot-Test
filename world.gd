@@ -59,11 +59,17 @@ func _ready():
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
 	for i in 10: spawn_target()
-	var w := CharacterBody3D.new(); w.name = "Walker"; w.collision_layer = 2; w.set_script(load("res://walker.gd"))
-	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.4; cap.height = 1.8
+	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
+	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
+	her.leader = him; him.follower = her
+func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> CharacterBody3D:
+	var w := CharacterBody3D.new(); w.name = nm; w.collision_layer = 2; w.set_script(load("res://walker.gd"))
+	w.arm_name = arm; w.arm_sign = sgn
+	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.3; cap.height = 1.8
 	wc.shape = cap; wc.position.y = 0.9; w.add_child(wc)
-	var wm: Node3D = load("res://walker.glb").instantiate(); wm.name = "Model"; w.add_child(wm)
-	w.position = Vector3(5, height(5, 5) + 1, 5); add_child(w)
+	var wm: Node3D = load(path).instantiate(); wm.name = "Model"; w.add_child(wm)
+	w.position = Vector3(at.x, height(at.x, at.z) + 1, at.z); add_child(w)
+	return w
 func sfx(name: String, pos = null, db := 0.0):
 	var p: Node
 	if pos == null: p = AudioStreamPlayer.new()
