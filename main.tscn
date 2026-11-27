@@ -1,7 +1,7 @@
 [gd_scene load_steps=6 format=3]
 [ext_resource type="Script" path="res://world.gd" id="1"]
 [ext_resource type="Script" path="res://player.gd" id="2"]
-[ext_resource type="PackedScene" path="res://robot.glb" id="3"]
+[ext_resource type="PackedScene" path="res://drone.glb" id="3"]
 [sub_resource type="CapsuleShape3D" id="c"]
 radius = 0.4
 height = 1.8
@@ -27,6 +27,7 @@ script = ExtResource("2")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("c")
 [node name="Model" parent="Player" instance=ExtResource("3")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1.6, 0, -0.75, 0)
 [node name="Pivot" type="Node3D" parent="Player"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 [node name="SpringArm3D" type="SpringArm3D" parent="Player/Pivot"]

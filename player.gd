@@ -5,11 +5,30 @@ var anim: AnimationPlayer
 @onready var pivot: Node3D = $Pivot
 func _ready():
 	anim = model.find_children("*", "AnimationPlayer", true, false)[0]
-	anim.get_animation(anim.get_animation_list()[0]).loop_mode = Animation.LOOP_LINEAR
+	anim.get_animation("Hover").loop_mode = Animation.LOOP_LINEAR
+	anim.play("Hover")
+	# second player so firing runs on top of the hover loop
+	fire_anim = AnimationPlayer.new(); anim.get_parent().add_child(fire_anim)
+	fire_anim.root_node = anim.root_node
+	var lib := AnimationLibrary.new(); lib.add_animation("Fire", anim.get_animation("Fire"))
+	fire_anim.add_animation_library("", lib)
 	if not DisplayServer.is_touchscreen_available(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var cl := CanvasLayer.new(); add_child(cl)
 	stick_base = _circle(70, Color(1,1,1,0.15)); stick_knob = _circle(32, Color(1,1,1,0.4))
 	cl.add_child(stick_base); cl.add_child(stick_knob); stick_base.hide(); stick_knob.hide()
+	if DisplayServer.is_touchscreen_available():
+		fire_btn = _circle(45, Color(1,0.4,0.2,0.35)); cl.add_child(fire_btn)
+		var l := Label.new(); l.text = "FIRE"; l.size = fire_btn.size
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fire_btn.add_child(l)
+var fire_anim: AnimationPlayer
+var fire_btn: Control
+var cooldown := 0.0
+func fire():
+	if cooldown > 0: return
+	cooldown = 0.8; fire_anim.stop(); fire_anim.play("Fire")
+func _on_fire_btn(p: Vector2) -> bool:
+	return fire_btn != null and p.distance_to(fire_btn.position + fire_btn.size / 2) < 60
 var stick_base: Control
 var stick_knob: Control
 var stick_id := -1
@@ -26,6 +45,7 @@ func _unhandled_input(e):
 	if e is InputEventScreenTouch:
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
+			if _on_fire_btn(e.position): fire(); return
 			if left and stick_id == -1:
 				stick_id = e.index; stick_origin = e.position
 				_place(stick_base, e.position); _place(stick_knob, e.position)
@@ -46,6 +66,8 @@ func _unhandled_input(e):
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		pivot.rotation.y -= e.relative.x * 0.005
 		pivot.rotation.x = clamp(pivot.rotation.x - e.relative.y * 0.005, -1.2, 0.3)
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: fire()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_SPACE, KEY_F]: fire()
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
 	var i := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
@@ -54,10 +76,9 @@ func _physics_process(d):
 	var dir := (pivot.global_basis * Vector3(i.x, 0, i.y))
 	dir.y = 0; dir = dir.normalized()
 	velocity.x = dir.x * SPEED * amt; velocity.z = dir.z * SPEED * amt
-	if anim: anim.speed_scale = max(amt, 0.3)
+	cooldown -= d
+	if fire_btn: _place(fire_btn, get_viewport().get_visible_rect().size - Vector2(90, 90))
 	if not is_on_floor(): velocity.y -= 20 * d
 	move_and_slide()
-	if dir: 
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10 * d)
-		if not anim.is_playing(): anim.play(anim.get_animation_list()[0])
-	else: anim.pause()
+	if dir: model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10 * d)
+	model.rotation.x = lerp(model.rotation.x, 0.15 * amt, 5 * d)
