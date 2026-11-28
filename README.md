@@ -1,6 +1,6 @@
 # Drone Craft
 
-A survival-craft game where you fly a small cannon drone over a wild landscape. Gather wood and stone with your collector beam, craft tools and building pieces, build a base, and fend off scavengers while keeping your battery charged.
+A survival-craft game where you fly a small cannon drone over a wild landscape. Gather wood and stone with your collector beam, craft tools and building pieces, build a base, and fend off hostile machines while keeping your battery charged.
 
 ## Controls
 
@@ -18,6 +18,7 @@ A survival-craft game where you fly a small cannon drone over a wild landscape. 
 | Rotate piece while placing | R (Shift + R turns it back) |
 | Inventory, crafting & pause | Tab, I or C |
 | Use a Battery Pack | B |
+| Use a Repair Kit | H |
 | Scan pulse | F |
 | Pause | Esc |
 

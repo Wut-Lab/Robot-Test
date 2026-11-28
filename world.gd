@@ -146,7 +146,11 @@ func _pad():
 func toast(t: String, secs := 2.5): hud.text = t; toast_t = secs
 func deny(t: String, secs := 1.5): toast(t, secs); sfx("deny", null, -10)  # a toast for "can't do that", with a buzz
 func count(id: String) -> int: return inv[id] if inv.has(id) else craft.kit[id]
-func stack(id: String) -> int: return 25 if inv.has(id) else (5 if id == "battery" or id == "turret" else 10)
+func stack(id: String) -> int: return 25 if inv.has(id) else (5 if id in ["battery", "repair", "turret"] else 10)
+const USABLE := ["battery", "repair"]  # kit items you use up rather than place
+func use(id: String):
+	if id == "battery": use_battery()
+	elif id == "repair": use_repair()
 func slots() -> Array:  # [[id, n], ...] in inventory order, split into stacks
 	var out := []
 	for id in inv.keys() + craft.kit.keys():
@@ -162,6 +166,25 @@ func use_battery():
 	if p.battery >= p.max_battery - 1: deny("Battery already full", 1.5); return
 	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 25.0)
 	sfx("charge", null, -8); float_text(p.global_position + Vector3.UP, "+25 battery", Color(0.3, 0.85, 1)); menu.refresh()
+func use_repair():
+	var p = $Player
+	if craft.kit.repair <= 0: deny("No repair kits. Craft one: 2 scrap + 1 ore", 2.0); return
+	if p.hull >= p.max_hull - 0.5: deny("Hull already fully repaired", 1.5); return
+	craft.kit.repair -= 1; p.hull = minf(p.max_hull, p.hull + 30.0)
+	sfx("repair", null, -6); float_text(p.global_position + Vector3.UP, "+30 hull", Color(0.4, 1, 0.5)); menu.refresh()
+	sparkle(p.global_position)
+# A short burst of green sparks around the drone.
+func sparkle(pos: Vector3):
+	var s := CPUParticles3D.new(); s.one_shot = true; s.amount = 40; s.lifetime = 0.9; s.explosiveness = 0.85
+	var q := QuadMesh.new(); q.size = Vector2(0.12, 0.12)
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; q.material = m; s.mesh = q
+	s.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; s.emission_sphere_radius = 0.9
+	s.direction = Vector3.UP; s.spread = 60; s.initial_velocity_min = 1.0; s.initial_velocity_max = 2.5; s.gravity = Vector3(0, 1.5, 0)
+	s.scale_amount_min = 0.6; s.scale_amount_max = 1.4
+	var g := Gradient.new(); g.set_color(0, Color(0.6, 1, 0.6, 1)); g.set_color(1, Color(0.2, 1, 0.4, 0)); s.color_ramp = g
+	add_child(s); s.global_position = pos; s.emitting = true
+	get_tree().create_timer(1.5).timeout.connect(s.queue_free)
 func add_res(give: Dictionary, pos: Vector3):
 	var parts := []; var full := false
 	for k in give:
@@ -326,10 +349,11 @@ func spawn_enemy(pos = null, kind := "") -> Node3D:
 			var b: Node3D = BoulderScene.instantiate(); b.name = "Boulder"; b.position = Vector3(0, 0.62, -1.45); m.add_child(b)
 		e.position = at if pos != null else Vector3(at.x, height(at.x, at.z) + (0.0 if ground else 6.0), at.z); add_child(e); return e
 	return null
-# Loot from a defeated enemy, plus a 10% chance of a Battery Pack.
+# Loot from a defeated enemy, plus a 10% chance each of a Battery Pack and a Repair Kit.
 func enemy_loot(pos: Vector3, id: String, n: int):
 	drop_loot(pos, id, n)
 	if rng.randf() < 0.1: drop_loot(pos, "battery", 1)
+	if rng.randf() < 0.1: drop_loot(pos, "repair", 1)
 # Loot bounces out and gets pulled into the drone when it flies close.
 func drop_loot(pos: Vector3, id: String, n: int):
 	for i in n:
@@ -338,8 +362,9 @@ func drop_loot(pos: Vector3, id: String, n: int):
 			"ore": var sm := SphereMesh.new(); sm.radius = 0.22; sm.height = 0.4; sm.radial_segments = 5; sm.rings = 2; m.mesh = sm; mat.albedo_color = RES_COL.ore; mat.metallic = 0.5
 			"stone": var sm := SphereMesh.new(); sm.radius = 0.25; sm.height = 0.38; sm.radial_segments = 6; sm.rings = 3; m.mesh = sm; mat.albedo_color = RES_COL.stone; mat.roughness = 1.0
 			"battery": var cm := CylinderMesh.new(); cm.top_radius = 0.14; cm.bottom_radius = 0.14; cm.height = 0.42; cm.radial_segments = 10; m.mesh = cm; mat.albedo_color = Color(0.3, 0.85, 1); m.rotation.z = 0.5
+			"repair": var bm := BoxMesh.new(); bm.size = Vector3(0.4, 0.26, 0.3); m.mesh = bm; mat.albedo_color = Color(0.35, 1, 0.5)
 			_: var bm := BoxMesh.new(); bm.size = Vector3(0.35, 0.2, 0.3); m.mesh = bm; mat.albedo_color = RES_COL["scrap"]; mat.metallic = 0.6
-		mat.emission_enabled = true; mat.emission = mat.albedo_color * (0.8 if id == "battery" else 0.4)
+		mat.emission_enabled = true; mat.emission = mat.albedo_color * (0.8 if id in USABLE else 0.4)
 		m.material_override = mat; m.set_meta("id", id); m.add_to_group("pickup"); add_child(m); m.global_position = pos
 		var land := pos + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)); land.y = height(land.x, land.z) + 0.4
 		m.create_tween().tween_property(m, "global_position", land, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
@@ -373,7 +398,7 @@ func _process(d):
 		if room(id) <= 0: continue
 		if dist < 1.5:
 			if inv.has(id): add_res({id: 1}, m.global_position + Vector3.UP)
-			else: craft.kit[id] += 1; float_text(m.global_position + Vector3.UP, "+1 Battery Pack", Color(0.3, 0.85, 1)); menu.refresh()
+			else: craft.kit[id] += 1; float_text(m.global_position + Vector3.UP, "+1 " + craft.RECIPES[id].name, Color(0.3, 0.85, 1) if id == "battery" else Color(0.4, 1, 0.5)); menu.refresh()
 			sfx("pop", null, -8); m.queue_free()
 		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
 	if state == "playing":
@@ -405,7 +430,7 @@ func _process(d):
 	var t := ""
 	for k in inv: t += "%s %d   (base %d)\n" % [k.capitalize(), inv[k], bank[k]]
 	for id in craft.kit:
-		if craft.kit[id] > 0: t += "%s x%d%s\n" % [craft.RECIPES[id].name, craft.kit[id], "  [B]" if id == "battery" and not touch else ""]
+		if craft.kit[id] > 0: t += "%s x%d%s\n" % [craft.RECIPES[id].name, craft.kit[id], {"battery": "  [B]", "repair": "  [H]"}.get(id, "") if not touch else ""]
 	inv_lbl.text = t
 func float_text(pos: Vector3, text: String, col := Color(1, 0.9, 0.2)):
 	var l := Label3D.new(); l.text = text; l.font_size = 64; l.outline_size = 12

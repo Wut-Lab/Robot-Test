@@ -55,7 +55,7 @@ func _set_sel(i: int):
 # COLLECT pressed while holding something: true if it was used up here
 func use() -> bool:
 	var id := held()
-	if id == "battery": w.use_battery(); return true
+	if id in w.USABLE: w.use(id); return true
 	if w.craft.placing != "": w.craft.place(); return true
 	return false
 

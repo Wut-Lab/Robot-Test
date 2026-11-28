@@ -80,6 +80,12 @@ class Icon extends Control:
 				draw_rect(Rect2(s * 0.26, s * 0.62, s * 0.48, s * 0.2), Color(0.5, 0.52, 0.55))
 				draw_rect(Rect2(s * 0.5, s * 0.36, s * 0.36, s * 0.1), Color(0.3, 0.32, 0.35))
 				draw_circle(Vector2(s * 0.5, s * 0.46), s * 0.18, Color(0.95, 0.75, 0.2))
+			"repair":
+				# wrench crossed over a green-cross kit
+				draw_rect(Rect2(s * 0.18, s * 0.3, s * 0.64, s * 0.5), Color(0.85, 0.88, 0.9)); draw_rect(Rect2(s * 0.4, s * 0.22, s * 0.2, s * 0.1), Color(0.5, 0.55, 0.6))
+				draw_rect(Rect2(s * 0.44, s * 0.38, s * 0.12, s * 0.34), Color(0.25, 0.85, 0.4)); draw_rect(Rect2(s * 0.33, s * 0.49, s * 0.34, s * 0.12), Color(0.25, 0.85, 0.4))
+				draw_line(Vector2(s * 0.62, s * 0.86), Vector2(s * 0.9, s * 0.5), Color(0.6, 0.62, 0.66), s * 0.08)
+				draw_circle(Vector2(s * 0.9, s * 0.48), s * 0.08, Color(0.6, 0.62, 0.66)); draw_circle(Vector2(s * 0.92, s * 0.44), s * 0.035, Color(0.2, 0.22, 0.25))
 			"battery":
 				draw_rect(Rect2(s * 0.3, s * 0.22, s * 0.4, s * 0.62), Color(0.2, 0.24, 0.28)); draw_rect(Rect2(s * 0.42, s * 0.14, s * 0.16, s * 0.09), Color(0.6, 0.65, 0.7))
 				draw_rect(Rect2(s * 0.35, s * 0.46, s * 0.3, s * 0.33), Color(0.3, 0.85, 1.0))
@@ -143,7 +149,7 @@ func ui(cl: CanvasLayer):
 	_button("Main Menu", rv).pressed.connect(func(): w.save.write(); w.Save.slot = -1; get_tree().reload_current_scene())
 	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
-	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nF: scan pulse\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
+	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge, repair and store resources." if w.touch else "Tab / I / C: this menu\nF: scan pulse\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery     H: use a repair kit\nLand on the pad to recharge, repair and store resources."
 	root.hide()
 	_title_ui(cl)
 	_options_ui(cl)
@@ -202,9 +208,9 @@ func _title_ui(cl: CanvasLayer):
 	var hv := VBoxContainer.new(); hv.add_theme_constant_override("separation", 10); hv.custom_minimum_size.x = 380; title_help.add_child(hv)
 	_title("HOW TO PLAY", hv)
 	var h := Label.new(); h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; h.add_theme_font_size_override("font_size", 16); hv.add_child(h)
-	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot enemies for loot: scavenger drones drop scrap, Walking Turrets drop ore and Rock Rollers drop stone. Any of them may drop a Battery Pack. Land on the glowing pad to recharge and store what you carry.\n\n"
+	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot enemies for loot: scavenger drones drop scrap, Walking Turrets drop ore and Rock Rollers drop stone. Any of them may drop a Battery Pack or a Repair Kit. Craft Repair Kits to mend your hull, or land on the glowing pad to recharge, slowly repair and store what you carry.\n\n"
 	if w.touch: h.text += "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\n▲ ▼: fly up / down"
-	else: h.text += "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar     B: use a battery\nSpace / Shift: fly up / down"
+	else: h.text += "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar     B: use a battery     H: use a repair kit\nSpace / Shift: fly up / down"
 	slots_pan = PanelContainer.new(); slots_pan.add_theme_stylebox_override("panel", title_help.get_theme_stylebox("panel")); row.add_child(slots_pan)
 	var sv := VBoxContainer.new(); sv.add_theme_constant_override("separation", 10); slots_pan.add_child(sv)
 	_title("CHOOSE A SAVE", sv)
@@ -367,7 +373,7 @@ func _act():
 	if sel == "": return
 	var cr = w.craft
 	if sel_recipe: cr.craft(sel)
-	elif sel == "battery": w.use_battery()
+	elif sel in w.USABLE: w.use(sel)
 	elif cr.RECIPES.has(sel) and cr.RECIPES[sel].has("scene"): cr.start_place(sel); return
 	refresh()
 
@@ -407,7 +413,7 @@ func refresh():
 			var l := Label.new(); l.add_theme_font_size_override("font_size", 16)
 			l.text = "%s %d/%d" % [k.capitalize(), cr.have(k), r.cost[k]]
 			l.add_theme_color_override("font_color", w.RES_COL[k] if cr.have(k) >= r.cost[k] else Color(1, 0.4, 0.35)); cost_box.add_child(l)
-	elif sel == "battery": act_btn.text = "Use"
+	elif sel in w.USABLE: act_btn.text = "Use"
 	elif r.has("scene"): act_btn.text = "Place"
 	else: act_btn.hide()
 
@@ -418,4 +424,5 @@ func _unhandled_input(e):
 		toggle(); get_viewport().set_input_as_handled()
 	elif e.keycode == KEY_ESCAPE and w.state == "menu" and not OS.has_feature("web"): close(); get_viewport().set_input_as_handled()
 	elif e.keycode == KEY_B and w.state == "playing": w.use_battery()
+	elif e.keycode == KEY_H and w.state == "playing": w.use_repair()
 	elif e.keycode == KEY_F and w.state == "playing": w.scan()

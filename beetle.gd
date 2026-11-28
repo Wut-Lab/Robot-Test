@@ -1,7 +1,7 @@
 extends CharacterBody3D
 # Rock Roller: a mechanical dung beetle. It walks backwards pushing its boulder with its hind legs.
 # When you come close it turns its back on you and kicks rocks off the boulder in an arc. 4 hits.
-# Drops 1-2 stone, and sometimes a Battery Pack.
+# Drops 2-3 stone, and sometimes a Battery Pack.
 const label := "ROCK ROLLER"
 const BALL_R := 0.62
 var kind := "beetle"
@@ -90,4 +90,4 @@ func hurt(n: float):
 	model.scale = s0 * 1.12; create_tween().tween_property(model, "scale", s0, 0.2)
 	if hp <= 0:
 		w.boom(global_position + Vector3.UP, 1.4); w.sfx("boom", global_position)
-		w.enemy_loot(global_position + Vector3.UP, "stone", randi_range(1, 2)); queue_free()
+		w.enemy_loot(global_position + Vector3.UP, "stone", randi_range(2, 3)); queue_free()

@@ -197,14 +197,14 @@ func _unhandled_input(e):
 	if e is InputEventMouseButton and cr.placing != "" and e.pressed:
 		if e.button_index == MOUSE_BUTTON_RIGHT: cr.place(); return
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: cr.rotate_piece(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1); return
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and get_parent().qbar.held() == "battery": get_parent().use_battery(); return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and get_parent().qbar.held() in get_parent().USABLE: get_parent().use(get_parent().qbar.held()); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not DisplayServer.is_touchscreen_available():
 		collecting = e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and cr.placing == ""
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
 	if cl2:
 		var w = get_parent(); var placing: bool = w.craft.placing != ""
-		_relabel(cl2, "PLACE" if placing else ("USE" if w.qbar.held() == "battery" else "COLLECT"))
+		_relabel(cl2, "PLACE" if placing else ("USE" if w.qbar.held() in w.USABLE else "COLLECT"))
 		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, min(1.0, 20 * d))
 	pivot.rotation.x = lerp(pivot.rotation.x, look_pitch, min(1.0, 20 * d))
@@ -233,6 +233,7 @@ func _physics_process(d):
 	charging = Vector2(global_position.x - pp.x, global_position.z - pp.z).length() < 2.5 and global_position.y - pp.y < 4.0
 	if charging:
 		battery = min(max_battery, battery + 20.0 * d); w.deposit()
+		if w.state == "playing": hull = min(max_hull, hull + 3.0 * d)  # the pad slowly patches the hull too
 	elif w.state == "playing":
 		battery = max(0.0, battery - (0.12 + 0.5 * amt + 0.4 * abs(v) + (2.5 if beaming else 0.0)) * d)
 	hum.pitch_scale = lerp(hum.pitch_scale, (1.0 + 0.3 * amt + 0.2 * abs(v) + (0.35 if beaming else 0.0)) * (0.6 if battery <= 0 else 1.0), 4 * d)
