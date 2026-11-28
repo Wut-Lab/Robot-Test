@@ -26,6 +26,7 @@ var menu: Node
 var qbar: Node
 const Save = preload("res://save.gd")
 var save: Node
+var gameover: Node
 var seeds := []
 var taken := []  # ids of trees and rocks already collected
 var play_time := 0.0
@@ -114,6 +115,7 @@ func _ready():
 	_music(0.0, true)
 	dust = Detail.dust(self)
 	set_graphics(menu.gfx_opts())
+	gameover = load("res://gameover.gd").new(); add_child(gameover)
 	save.apply(data); menu.boot()
 func _bar(cl: CanvasLayer, y: float, col: Color) -> ProgressBar:
 	var b := ProgressBar.new(); b.show_percentage = false; b.position = Vector2(20, y); b.size = Vector2(230, 28)
@@ -169,13 +171,9 @@ func deposit():
 	for k in inv:
 		if inv[k] > 0: bank[k] += inv[k]; inv[k] = 0; any = true
 	if any: sfx("store", null, -8); toast("Resources stored at base")
-func drone_lost():
-	var p = $Player
-	boom(p.global_position, 1.5); sfx("boom")
-	for k in inv: inv[k] = 0
-	p.global_position = pad_pos + Vector3(0, 3, 0); p.velocity = Vector3.ZERO
-	p.hull = p.max_hull; p.battery = p.max_battery
-	toast("Drone destroyed! Carried resources lost.", 4.0)
+func drone_lost():  # Game Over; the button there reloads the last save
+	if state == "over": return
+	boom($Player.global_position, 1.5); sfx("boom"); gameover.start()
 func collect(b: Node3D, k: float, at: Vector3):
 	# the beam breaks a tree or rock down; it shrinks and shakes, bits fly to the drone
 	if b.get_meta("prog") >= 1.0: return
@@ -330,7 +328,7 @@ func _unhandled_input(e):
 	if press and state == "start" and banner.visible: state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 func _process(d):
 	var pl: Node3D = $Player
-	_music(d)
+	if state != "over": _music(d)
 	for m in get_tree().get_nodes_in_group("pickup"):
 		m.rotation.y += d * 2.0
 		var dist: float = m.global_position.distance_to(pl.global_position)

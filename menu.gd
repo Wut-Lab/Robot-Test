@@ -226,7 +226,7 @@ func _slot_refresh():
 
 func boot():
 	if w.Save.slot >= 0:
-		var msg := ("Slot %d loaded" if w.Save.peek(w.Save.slot).size() else "New world in slot %d") % (w.Save.slot + 1)
+		var msg := "Back to your last save" if w.gameover.returned else ("Slot %d loaded" if w.Save.peek(w.Save.slot).size() else "New world in slot %d") % (w.Save.slot + 1)
 		w.save.write()
 		if w.touch: play(); w.toast(msg, 3.0)
 		else:  # the browser only locks the mouse after a click, so ask for one
