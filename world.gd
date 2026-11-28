@@ -260,15 +260,16 @@ func shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, hostile: bool,
 	sm.material = mat; m.mesh = sm; b.add_child(m)
 	b.vel = dir.normalized() * speed; b.dmg = dmg; b.hostile = hostile; b.shooter = shooter; b.tint = col; b.life = 3.0
 	add_child(b); b.global_position = from
-func spawn_enemy():
+func spawn_enemy(pos = null) -> Node3D:
 	var p: Vector3 = $Player.global_position
 	for i in 10:
-		var at := p + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(45, 70)
-		if Vector2(at.x, at.z).length() > 100: continue
+		var at: Vector3 = pos if pos != null else p + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(45, 70)
+		if pos == null and Vector2(at.x, at.z).length() > 100: continue
 		var e := CharacterBody3D.new(); e.set_script(load("res://enemy.gd")); e.collision_layer = 2
 		var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.8; cs.shape = sh; e.add_child(cs)
 		var m: Node3D = EnemyScene.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * 1.3; e.add_child(m)
-		e.position = Vector3(at.x, height(at.x, at.z) + 6, at.z); add_child(e); return
+		e.position = at if pos != null else Vector3(at.x, height(at.x, at.z) + 6, at.z); add_child(e); return e
+	return null
 # Scrap chunks bounce out and get pulled into the drone when it flies close.
 func drop_scrap(pos: Vector3, n: int):
 	for i in n:

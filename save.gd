@@ -2,6 +2,7 @@ extends Node
 # Five save slots in user:// (IndexedDB on the web). A save keeps the world's seeds, not the terrain,
 # so the same world regrows on load; then it lists what changed: resources taken, pieces built, etc.
 const SLOTS := 5
+const NEAR := 80.0  # scavengers within this many metres of the drone are saved
 static var slot := -1  # slot being played; -1 on the title screen
 var t := 0.0
 @onready var w = get_parent()
@@ -32,7 +33,11 @@ func write(quiet := true):
 		built.append([b.get_meta("kind"), b.position.x, b.position.y, b.position.z, b.basis.get_euler().y, hp])
 	var balloons := []
 	for b in get_tree().get_nodes_in_group("target"): balloons.append([b.position.x, b.get_meta("base_y"), b.position.z])
-	var d := {"v": 1, "seeds": w.seeds, "saved": int(Time.get_unix_time_from_system()), "time": w.play_time,
+	# scavengers near the drone are kept, so saving and loading can't be used to shake them off
+	var enemies := []
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e.global_position.distance_to(p.global_position) < NEAR: enemies.append([e.position.x, e.position.y, e.position.z, e.hp])
+	var d := {"v": 1, "enemies": enemies, "enemy_t": w.enemy_t, "seeds": w.seeds, "saved": int(Time.get_unix_time_from_system()), "time": w.play_time,
 		"player": [p.global_position.x, p.global_position.y, p.global_position.z, p.look_yaw, p.look_pitch, p.battery, p.hull],
 		"inv": w.inv, "bank": w.bank, "kit": w.craft.kit, "qbar": w.qbar.ids, "taken": w.taken, "built": built, "balloons": balloons}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
@@ -48,7 +53,8 @@ func apply(d: Dictionary):
 	for k in d.bank: w.bank[k] = int(d.bank[k])
 	for k in d.kit: if w.craft.kit.has(k): w.craft.kit[k] = int(d.kit[k])
 	for i in d.qbar.size(): w.qbar.ids[i] = d.qbar[i]
-	w.play_time = d.time
+	w.play_time = d.time; w.enemy_t = d.get("enemy_t", w.enemy_t)
+	for e in d.get("enemies", []): w.spawn_enemy(Vector3(e[0], e[1], e[2])).hp = e[3]
 	var gone := {}
 	for r in d.taken: gone[int(r)] = true; w.taken.append(int(r))
 	for b in get_tree().get_nodes_in_group("res"):
