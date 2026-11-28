@@ -196,17 +196,27 @@ func _process(_d):
 			ok("boss bar gone", not w.hud.boss_bar.visible)
 			p.global_position -= Vector3.UP * 30.0
 			step = 12; t0 = Time.get_ticks_msec()
-		12:  # game over and replay
+		12:  # game over and respawn at the port
+			for k in w.inventory.carried: w.inventory.carried[k] = 0
+			w.inventory.carried.wood = 7; w.inventory.carried.ore = 1
+			notes.stored = w.inventory.stored.duplicate(); notes.kit = w.craft.kit.duplicate()
+			p.global_position = w.pad_pos + Vector3(40, 10, 0)
 			p.damage(999); ok("game over", w.state == "over")
 			next()
 		13:
 			if el() < 3300: return false
-			ok("replay button shown", w.gameover.btn.visible)
+			ok("respawn button shown", w.gameover.btn.visible)
 			w.gameover.btn.pressed.emit(); next()
 		14:
 			if el() < 2200: return false
-			w = current_scene
-			ok("reloaded from save", w.gameover.returned and w.state == "start", w.hud.banner.text.replace("\n", " "))
+			var inv = w.inventory
+			ok("respawned at the port, full hull and battery", p.visible and p.global_position.distance_to(w.pad_pos) < 3.0 and p.hull == p.max_hull and p.battery == p.max_battery, p.global_position - w.pad_pos)
+			var got := {}  # the pad banks what's left straight away
+			for k in inv.carried: got[k] = inv.carried[k] + inv.stored[k] - notes.stored[k]
+			ok("lost half of each carried material, kept the stores", got.wood == 4 and got.ore == 1 and got.values().reduce(func(a, b): return a + b) == 5, got)
+			ok("kept crafted items", w.craft.kit == notes.kit)
+			ok("respawn banner", w.state == "start" and w.hud.banner.visible and "Lost: 3 Wood" in w.hud.banner.text, w.hud.banner.text.replace("\n", " "))
+			var hp: float = p.hull; p.damage(10); ok("respawn shield", p.hull == hp)
 			print("FAILS ", fails)
 			Save.erase(4)
 			if notes.has("settings"): var f := FileAccess.open("user://settings.json", FileAccess.WRITE); f.store_string(notes.settings); f.close()

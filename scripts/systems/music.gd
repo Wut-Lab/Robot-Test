@@ -39,3 +39,9 @@ func fade_out(secs: float) -> void:
 	var tw := create_tween().set_parallel()
 	for m in players: tw.tween_property(m, "volume_db", -60.0, secs)
 	tw.chain().tween_callback(_stop_all)
+
+
+## Starts both themes again after a respawn.
+func restart() -> void:
+	for m in players: m.play()
+	update(0.0, true)

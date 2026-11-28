@@ -1,11 +1,12 @@
 class_name GameOver
 extends CanvasLayer
 ## Game Over: the drone is lost. A sad jingle plays, then a faint loop; after ~3 s a button offers
-## to reload the last save. The screen fades to black, the world reloads, and fades back in.
+## a respawn. The screen fades to black, the drone is rebuilt at the Charging Port with half of each
+## carried material lost (everything stored, crafted and placed is kept), and the screen fades back in.
 
-static var back := false  # set while reloading, so the new world fades in from black
+const KEEP := 0.5         # share of each carried material kept on respawn (rounded up)
+const SHIELD := 3.0       # seconds the respawned drone can't be hurt
 
-var returned := false     # this world was loaded from the Game Over button
 var dim: ColorRect
 var black: ColorRect
 var title: Label
@@ -23,13 +24,11 @@ func _ready():
 	title = Label.new(); title.text = "GAME OVER"; title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 72); title.add_theme_color_override("font_color", Color(0.95, 0.4, 0.3))
 	title.add_theme_color_override("font_outline_color", Color.BLACK); title.add_theme_constant_override("outline_size", 12); v.add_child(title)
-	btn = w.ui.button("Play Again From Last Save", v, Vector2(480, 84)); btn.add_theme_font_size_override("font_size", 28)
+	btn = w.ui.button("Respawn at Charging Port", v, Vector2(480, 84)); btn.add_theme_font_size_override("font_size", 28)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; btn.pressed.connect(_again)
 	title.modulate.a = 0.0; btn.modulate.a = 0.0; btn.hide()
 	black = ColorRect.new(); black.color = Color.BLACK; black.set_anchors_preset(Control.PRESET_FULL_RECT); black.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(black)
 	black.modulate.a = 0.0
-	if back:  # just reloaded: fade in from black
-		back = false; returned = true; black.modulate.a = 1.0; create_tween().tween_property(black, "modulate:a", 0.0, 1.5)
 
 func start():
 	w.state = "over"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -53,4 +52,27 @@ func _again():
 	btn.disabled = true
 	var tw := create_tween().set_parallel(); tw.tween_property(black, "modulate:a", 1.0, 1.5)
 	for a in [jingle, loop]: tw.tween_property(a, "volume_db", -60.0, 1.5)
-	tw.chain().tween_callback(func(): back = true; get_tree().reload_current_scene())
+	tw.chain().tween_callback(respawn)
+
+
+## Rebuilds the drone at the Charging Port and takes half of each carried material.
+func respawn() -> void:
+	var inv: Inventory = w.inventory; var lost := []
+	for k in inv.carried:
+		var n: int = inv.carried[k] - ceili(inv.carried[k] * KEEP)
+		if n > 0: inv.carried[k] -= n; lost.append("%d %s" % [n, inv.label(k)])
+	var p: Player = w.player
+	p.global_position = w.pad_pos + Vector3.UP * 1.2; p.velocity = Vector3.ZERO; p.push = Vector3.ZERO
+	p.hull = p.max_hull; p.battery = p.max_battery; p.shield = SHIELD; p.cooldown = 0.3; p.firing = false; p.collecting = false
+	p.show(); p.hum.play(); p.set_physics_process(true); p.set_process_unhandled_input(true)
+	var d: ScrapDragon = w.enemies.dragon
+	if is_instance_valid(d) and d.mode == "fight": d.mode = "leave"; d.leave_t = 0.0; d.dive = 0.0
+	for a in [jingle, loop]: a.stop()
+	dim.color.a = 0.0; title.modulate.a = 0.0; btn.modulate.a = 0.0; btn.hide(); btn.disabled = false
+	w.music.restart(); w.save.write()
+	var msg := "Rebuilt at the Charging Port" + ("\nLost: " + ", ".join(lost) if lost else "")
+	if w.touch:
+		w.title.play(); w.hud.toast(msg, 4.0)
+	else:  # the browser only locks the mouse after a click, so ask for one
+		w.state = "start"; w.hud.banner.text = msg + "\n\nClick to continue"; w.hud.banner.show()
+	create_tween().tween_property(black, "modulate:a", 0.0, 1.2)

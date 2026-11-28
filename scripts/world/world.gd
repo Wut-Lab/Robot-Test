@@ -155,7 +155,7 @@ func collect(b: Node3D, k: float, at: Vector3) -> void:
 	if randf() < k * 5.0: fx.bit(at, col)
 
 
-## The drone's hull reached zero: Game Over. Its button reloads the last save.
+## The drone's hull reached zero: Game Over. Its button respawns the drone at the Charging Port.
 func drone_lost() -> void:
 	if state == "over": return
 	fx.boom(player.global_position, 1.5); fx.sfx("boom"); gameover.start()

@@ -60,8 +60,8 @@ func boot() -> void:
 		w.state = "start"; root.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	var fresh := SaveSystem.peek(SaveSystem.slot).is_empty()
-	var msg := "Back to your last save" if w.gameover.returned else ("New world in slot %d" if fresh else "Slot %d loaded") % (SaveSystem.slot + 1)
-	w.save.write()  # a new world is saved straight away, so Game Over always has a save to return to
+	var msg := ("New world in slot %d" if fresh else "Slot %d loaded") % (SaveSystem.slot + 1)
+	w.save.write()  # a new world is saved straight away, so there is always a save to return to
 	if w.touch:
 		play(); w.hud.toast(msg, 3.0)
 	else:  # the browser only locks the mouse after a click, so ask for one

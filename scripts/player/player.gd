@@ -29,6 +29,7 @@ var cooldown := 0.0
 var look_yaw := 0.0
 var look_pitch := 0.0
 var push := Vector3.ZERO  # knock-back (e.g. the dragon's wing beat), fades out
+var shield := 0.0         # seconds of no damage left (just respawned)
 
 # parts
 var anim: AnimationPlayer
@@ -91,6 +92,7 @@ func shove(v: Vector3) -> void: push += v
 
 
 func damage(n: float) -> void:
+	if shield > 0.0 or w.state == "over": return
 	hull -= n; w.hud.hit_flash(); w.fx.sfx("boom", global_position, -6)
 	if hull <= 0: w.drone_lost()
 
@@ -98,6 +100,7 @@ func damage(n: float) -> void:
 # ---- movement, battery and the pad ----
 
 func _physics_process(d: float) -> void:
+	shield = maxf(0.0, shield - d)
 	if collect_lbl:
 		var placing: bool = w.craft.placing != ""
 		_relabel(collect_lbl, "PLACE" if placing else ("USE" if w.qbar.held() in Inventory.USABLE else "COLLECT"))
