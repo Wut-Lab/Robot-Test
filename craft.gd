@@ -6,8 +6,8 @@ const RECIPES := {
 	"floor": {"name": "Wooden Floor", "cost": {"wood": 4}, "desc": "A flat plank floor tile.", "scene": preload("res://floor.glb")},
 	"roof": {"name": "Wooden Roof", "cost": {"wood": 4}, "desc": "Sits on top of nearby walls and pillars.", "scene": preload("res://roof.glb"), "roof": true},
 	"turret": {"name": "Simple Turret", "cost": {"scrap": 3, "ore": 3}, "desc": "Shoots enemies within 22 m. 30 HP.", "scene": preload("res://turret.glb"), "script": "res://turret.gd"},
-	"battery": {"name": "Battery Pack", "cost": {"ore": 2, "wood": 1}, "desc": "Restores 20 battery. Use it here, from the quick bar, or press B."},
-	"repair": {"name": "Repair Kit", "cost": {"scrap": 2, "ore": 1}, "desc": "Restores 20 hull. Use it here, from the quick bar, or press H."},
+	"battery": {"name": "Battery Pack", "cost": {"scrap": 2, "ore": 1}, "desc": "Restores 20 battery. Use it here, from the quick bar, or press B."},
+	"repair": {"name": "Repair Kit", "cost": {"scrap": 1, "ore": 1, "wood": 1}, "desc": "Restores 20 hull. Use it here, from the quick bar, or press H."},
 }
 var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0, "turret": 0, "battery": 0, "repair": 0}
 var placing := ""

@@ -162,13 +162,13 @@ func room(id: String) -> int:  # how many more of id fit in the inventory
 	return maxi(0, (s - count(id) % s) % s + (SLOTS - slots().size()) * s)
 func use_battery():
 	var p = $Player
-	if craft.kit.battery <= 0: deny("No battery packs. Craft one: 2 ore + 1 wood", 2.0); return
+	if craft.kit.battery <= 0: deny("No battery packs. Craft one: 2 scrap + 1 ore", 2.0); return
 	if p.battery >= p.max_battery - 1: deny("Battery already full", 1.5); return
 	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 20.0)
 	sfx("charge", null, -8); float_text(p.global_position + Vector3.UP, "+20 battery", Color(0.3, 0.85, 1)); menu.refresh()
 func use_repair():
 	var p = $Player
-	if craft.kit.repair <= 0: deny("No repair kits. Craft one: 2 scrap + 1 ore", 2.0); return
+	if craft.kit.repair <= 0: deny("No repair kits. Craft one: 1 scrap, 1 ore + 1 wood", 2.0); return
 	if p.hull >= p.max_hull - 0.5: deny("Hull already fully repaired", 1.5); return
 	craft.kit.repair -= 1; p.hull = minf(p.max_hull, p.hull + 20.0)
 	sfx("repair", null, -6); float_text(p.global_position + Vector3.UP, "+20 hull", Color(0.4, 1, 0.5)); menu.refresh()
