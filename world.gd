@@ -103,6 +103,9 @@ func _ready():
 	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
+	# peaceful 3-minute loop; keeps playing on the title screen and in the menus
+	var mus := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://sfx/music.ogg"); ms.loop = true
+	mus.stream = ms; mus.volume_db = -9; add_child(mus); mus.play()
 	dust = Detail.dust(self)
 	set_graphics(menu.settings.gfx)
 	save.apply(data); menu.boot()
@@ -128,6 +131,7 @@ func _pad():
 	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.3, 0.9, 1); rm.emission_enabled = true; rm.emission = Color(0.2, 0.8, 1); rm.emission_energy_multiplier = 2.0
 	tm.material = rm; ring.mesh = tm; ring.position.y = 0.16; ring.scale.y = 0.3; body.add_child(ring)
 func toast(t: String, secs := 2.5): hud.text = t; toast_t = secs
+func deny(t: String, secs := 1.5): toast(t, secs); sfx("deny", null, -10)  # a toast for "can't do that", with a buzz
 func count(id: String) -> int: return inv[id] if inv.has(id) else craft.kit[id]
 func stack(id: String) -> int: return 25 if inv.has(id) else (5 if id == "battery" or id == "turret" else 10)
 func slots() -> Array:  # [[id, n], ...] in inventory order, split into stacks
@@ -141,10 +145,10 @@ func room(id: String) -> int:  # how many more of id fit in the inventory
 	return maxi(0, (s - count(id) % s) % s + (SLOTS - slots().size()) * s)
 func use_battery():
 	var p = $Player
-	if craft.kit.battery <= 0: toast("No battery packs. Craft one: 2 ore + 1 wood", 2.0); return
-	if p.battery >= p.max_battery - 1: toast("Battery already full", 1.5); return
+	if craft.kit.battery <= 0: deny("No battery packs. Craft one: 2 ore + 1 wood", 2.0); return
+	if p.battery >= p.max_battery - 1: deny("Battery already full", 1.5); return
 	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 25.0)
-	sfx("ding", null, -4); float_text(p.global_position + Vector3.UP, "+25 battery", Color(0.3, 0.85, 1)); menu.refresh()
+	sfx("charge", null, -8); float_text(p.global_position + Vector3.UP, "+25 battery", Color(0.3, 0.85, 1)); menu.refresh()
 func add_res(give: Dictionary, pos: Vector3):
 	var parts := []; var full := false
 	for k in give:
@@ -152,13 +156,13 @@ func add_res(give: Dictionary, pos: Vector3):
 		if n < give[k]: full = true
 		if n <= 0: continue
 		inv[k] += n; parts.append("+%d %s" % [n, k])
-	if full: toast("Inventory full! Store resources at the pad", 2.5)
+	if full: deny("Inventory full! Store resources at the pad", 2.5)
 	float_text(pos, "  ".join(parts), RES_COL[give.keys()[0]])
 func deposit():
 	var any := false
 	for k in inv:
 		if inv[k] > 0: bank[k] += inv[k]; inv[k] = 0; any = true
-	if any: sfx("ding", null, -6); toast("Resources stored at base")
+	if any: sfx("store", null, -8); toast("Resources stored at base")
 func drone_lost():
 	var p = $Player
 	boom(p.global_position, 1.5); sfx("boom")
@@ -169,7 +173,7 @@ func drone_lost():
 func collect(b: Node3D, k: float, at: Vector3):
 	# the beam breaks a tree or rock down; it shrinks and shakes, bits fly to the drone
 	if b.get_meta("prog") >= 1.0: return
-	if b.get_meta("give").keys().all(func(r): return room(r) <= 0): toast("Inventory full! Store resources at the pad", 1.0); return
+	if b.get_meta("give").keys().all(func(r): return room(r) <= 0): deny("Inventory full! Store resources at the pad", 1.0); return
 	var p: float = b.get_meta("prog") + k / b.get_meta("tough")
 	b.set_meta("prog", p)
 	var mm: MultiMesh = b.get_meta("mm"); var xf: Transform3D = b.get_meta("xf"); var idx: int = b.get_meta("idx")
@@ -178,7 +182,7 @@ func collect(b: Node3D, k: float, at: Vector3):
 	if p >= 1.0:
 		mm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * 0.001), xf.origin))
 		for i in 6: _bit(at + Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1.5), rng.randf_range(-1, 1)), col)
-		add_res(give, at + Vector3.UP); sfx("ding", null, -8); taken.append(b.get_meta("rid")); b.remove_from_group("res"); b.queue_free(); return
+		add_res(give, at + Vector3.UP); sfx("chop" if give.has("wood") else "mine", at, -2); taken.append(b.get_meta("rid")); b.remove_from_group("res"); b.queue_free(); return
 	var sh := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.06
 	mm.set_instance_transform(idx, Transform3D(xf.basis * (1.0 - 0.45 * p), xf.origin + sh))
 	if rng.randf() < k * 5.0: _bit(at, col)
@@ -222,9 +226,9 @@ func spawn_target(at = null):
 # Scan pulse: a ring sweeps out from the drone and tags nearby resources and scavengers for a few seconds.
 func scan():
 	var p = $Player
-	if scan_t > 0: toast("Scanner recharging (%ds)" % ceili(scan_t), 1.0); return
-	if p.battery < 4: toast("Not enough battery to scan", 1.5); return
-	p.battery -= 4; scan_t = 8.0; sfx("ding", null, -10)
+	if scan_t > 0: deny("Scanner recharging (%ds)" % ceili(scan_t), 1.0); return
+	if p.battery < 4: deny("Not enough battery to scan", 1.5); return
+	p.battery -= 4; scan_t = 8.0; sfx("scan", null, -8)
 	var o: Vector3 = p.global_position
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.96; tm.outer_radius = 1.0; tm.rings = 48; tm.ring_segments = 4
 	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -248,7 +252,7 @@ func _tag(pos: Vector3, text: String, col: Color, delay: float):
 	var l := Label3D.new(); l.text = text; l.modulate = col; l.outline_modulate = Color(0, 0, 0, 0.8); l.outline_size = 10
 	l.font_size = 40; l.pixel_size = 0.0012; l.fixed_size = true; l.no_depth_test = true; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(l); l.global_position = pos; l.scale = Vector3.ZERO
-	var tw := create_tween(); tw.tween_interval(delay); tw.tween_callback(func(): sfx("ding", null, -24))
+	var tw := create_tween(); tw.tween_interval(delay); tw.tween_callback(func(): sfx("ping", null, -18))
 	tw.tween_property(l, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(6.0); tw.tween_property(l, "modulate:a", 0.0, 0.8); tw.tween_callback(l.queue_free)
 func on_bullet_hit(pos: Vector3, col: Object, b = null):
@@ -319,7 +323,7 @@ func _process(d):
 		var dist: float = m.global_position.distance_to(pl.global_position)
 		if room("scrap") <= 0: continue
 		if dist < 1.5:
-			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("ding", null, -8); m.queue_free()
+			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("pop", null, -8); m.queue_free()
 		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
 	if state == "playing":
 		play_time += d; scan_t -= d

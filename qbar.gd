@@ -37,7 +37,7 @@ func toggle_add(id: String):
 		if i == sel: _set_sel(-1)
 		return
 	var e := ids.find("")
-	if e < 0: w.toast("Quick bar is full", 1.5); return
+	if e < 0: w.deny("Quick bar is full"); return
 	ids[e] = id
 
 func select(i: int):

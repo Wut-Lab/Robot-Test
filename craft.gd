@@ -41,8 +41,8 @@ func craft(id: String):
 	for r in RECIPES[id].cost:
 		var n: int = RECIPES[id].cost[r]
 		var from_bank: int = min(n, w.bank[r]); w.bank[r] -= from_bank; w.inv[r] -= n - from_bank
-	if w.room(id) < 1: w.inv = inv0; w.bank = bank0; w.toast("Inventory full", 1.5); return
-	kit[id] += 1; w.sfx("ding", null, -6)
+	if w.room(id) < 1: w.inv = inv0; w.bank = bank0; w.deny("Inventory full"); return
+	kit[id] += 1; w.sfx("craft", null, -6)
 
 func toggle():
 	if placing != "": cancel()
@@ -95,9 +95,9 @@ func _base_height(p: Vector3, col: Object) -> float:
 
 func place():
 	if placing == "" or not ghost or not ghost.visible: return
-	if not valid: w.toast("Can't place there", 1.5); return
+	if not valid: w.deny("Can't place there"); return
 	var body := spawn_piece(placing, ghost.global_transform)
-	w.sfx("step", body.position, 0.0)
+	w.sfx("place", body.position, 0.0)
 	kit[placing] -= 1
 	if kit[placing] <= 0: cancel()
 

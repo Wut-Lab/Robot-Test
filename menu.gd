@@ -231,11 +231,12 @@ func toggle(): close() if root.visible else open()
 
 func open():
 	if w.state != "playing": return
-	w.state = "menu"; root.show(); refresh(); w.save.write()  # pausing saves
+	w.state = "menu"; root.show(); refresh(); w.sfx("open", null, -10); w.save.write()  # pausing saves
 	var p = w.get_node("Player"); p.firing = false; p.collecting = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func close():
+	if root.visible: w.sfx("close", null, -10)
 	root.hide(); opt_root.hide(); w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
 	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
