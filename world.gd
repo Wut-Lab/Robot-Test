@@ -73,9 +73,9 @@ func _ready():
 	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); 
 	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu); menu.ui(cl)
 	qbar = load("res://qbar.gd").new(); qbar.name = "QBar"; add_child(qbar); qbar.ui(cl)
+	menu.boot()
 	flash = ColorRect.new(); flash.color = Color(1, 0.1, 0.05, 0); flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
-	show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch); crosshair = ch
@@ -240,15 +240,6 @@ func boom(pos: Vector3, s: float):
 	sm.material = mat; m.mesh = sm; add_child(m); m.global_position = pos; m.scale = Vector3.ONE * 0.2 * s
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
-func show_start():
-	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies. Shoot scavenger drones for scrap.\nLand on the glowing pad to recharge and store what you carry.\n\n"
-	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks   •   BAG: inventory\n▲ ▼ fly up / down\n\nTap to start"
-	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect   •   Tab: inventory\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
-	banner.text = t; banner.show()
-func _unhandled_input(e):
-	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
-	if not press: return
-	if state == "start": state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 func _process(d):
 	var pl: Node3D = $Player
 	for m in get_tree().get_nodes_in_group("pickup"):
@@ -268,7 +259,7 @@ func _process(d):
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0
 	if state == "playing" and free_t > 0.5:
 		menu.open()
-	crosshair.visible = state != "menu"; inv_lbl.visible = state != "menu"
+	crosshair.visible = state == "playing"; inv_lbl.visible = state == "playing"
 	var p = $Player
 	var bf: float = p.battery / p.max_battery
 	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100

@@ -13,6 +13,10 @@ var act_btn: Button
 var qb_btn: Button
 var help_lbl: Label
 var snd_btn: Button
+var title_root: Control
+var title_snd: Button
+var title_help: PanelContainer
+static var skip_title := false  # Restart jumps straight back into the game
 var sel := ""        # selected item or recipe id
 var sel_recipe := false
 var click: AudioStreamPlayer
@@ -112,11 +116,13 @@ func ui(cl: CanvasLayer):
 	_button("Resume", rv).pressed.connect(close)
 	snd_btn = _button("Sound: On", rv); snd_btn.pressed.connect(_sound)
 	_button("How to Play", rv).pressed.connect(func(): help_lbl.visible = not help_lbl.visible)
-	_button("Restart", rv).pressed.connect(func(): get_tree().paused = false; get_tree().reload_current_scene())
+	_button("Restart", rv).pressed.connect(func(): skip_title = true; get_tree().reload_current_scene())
+	_button("Main Menu", rv).pressed.connect(func(): skip_title = false; get_tree().reload_current_scene())
 	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
 	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
 	root.hide()
+	_title_ui(cl)
 
 func _slot() -> Button:
 	var b := Button.new(); b.custom_minimum_size = Vector2(SLOT, SLOT); b.focus_mode = Control.FOCUS_NONE
@@ -153,6 +159,40 @@ func _buzz():
 	else: Input.vibrate_handheld(12)
 	for j in Input.get_connected_joypads(): Input.start_joy_vibration(j, 0.15, 0.0, 0.06)
 
+# main menu: same panel and button style as the pause menu, over the live world
+func _title_ui(cl: CanvasLayer):
+	title_root = Control.new(); title_root.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(title_root)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.5); dim.set_anchors_preset(Control.PRESET_FULL_RECT); title_root.add_child(dim)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); title_root.add_child(cc)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 18); cc.add_child(row)
+	var pan := PanelContainer.new(); pan.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2), 14, 28)); row.add_child(pan)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 14); v.custom_minimum_size.x = 300; pan.add_child(v)
+	var t := _title("DRONE CRAFT", v, 48); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_outline_color", Color(0.4, 0.2, 0.05)); t.add_theme_constant_override("outline_size", 8)
+	var sub := Label.new(); sub.text = "Gather. Build. Survive."; sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; sub.modulate.a = 0.75; v.add_child(sub)
+	var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
+	_button("Play", v, Vector2(300, 56)).pressed.connect(play)
+	_button("How to Play", v, Vector2(300, 56)).pressed.connect(func(): title_help.visible = not title_help.visible)
+	title_snd = _button("Sound: Off" if AudioServer.is_bus_mute(0) else "Sound: On", v, Vector2(300, 56)); title_snd.pressed.connect(_sound)
+	snd_btn.text = title_snd.text
+	title_help = PanelContainer.new(); title_help.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2), 14, 24)); row.add_child(title_help)
+	var hv := VBoxContainer.new(); hv.add_theme_constant_override("separation", 10); hv.custom_minimum_size.x = 380; title_help.add_child(hv)
+	_title("HOW TO PLAY", hv)
+	var h := Label.new(); h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; h.add_theme_font_size_override("font_size", 16); hv.add_child(h)
+	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot scavenger drones for scrap. Land on the glowing pad to recharge and store what you carry.\n\n"
+	if w.touch: h.text += "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\n▲ ▼: fly up / down"
+	else: h.text += "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar     B: use a battery\nSpace / Shift: fly up / down"
+	title_help.hide(); title_root.hide()
+
+func boot():
+	if skip_title: skip_title = false; play()
+	else: w.state = "start"; title_root.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func play():
+	title_root.hide(); w.state = "playing"; w.free_t = -1.0
+	var p = w.get_node("Player"); p.firing = false; p.cooldown = 0.3
+	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 func is_open() -> bool: return root.visible
 func toggle(): close() if root.visible else open()
 
@@ -168,7 +208,7 @@ func close():
 
 func _sound():
 	var m := not AudioServer.is_bus_mute(0); AudioServer.set_bus_mute(0, m)
-	snd_btn.text = "Sound: Off" if m else "Sound: On"
+	snd_btn.text = "Sound: Off" if m else "Sound: On"; title_snd.text = snd_btn.text
 
 func _select(id: String, recipe: bool):
 	sel = id; sel_recipe = recipe; refresh()
