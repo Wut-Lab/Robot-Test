@@ -38,7 +38,12 @@ const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
 var enemy_t := 30.0  # first scavenger shows up after 30 s
-const EnemyScene := preload("res://enemy.glb")
+const ENEMIES := {  # kind: [script, model, model scale, spawn weight]
+	"scav": ["res://enemy.gd", preload("res://enemy.glb"), 1.3, 2],
+	"crab": ["res://crab.gd", preload("res://crab.glb"), 1.3, 1],
+	"beetle": ["res://beetle.gd", preload("res://beetle.glb"), 1.3, 1]}
+const BoulderScene := preload("res://boulder.glb")
+const Enemy := preload("res://enemy.gd")
 func height(x: float, z: float) -> float:
 	# gentle hills, flat near the start, with random mountain ranges further out
 	var d := Vector2(x, z).length()
@@ -253,11 +258,11 @@ func scan():
 		if dist < 70: found[b.get_meta("give").keys()[0]].append([dist, b.global_position + Vector3.UP * 3])
 	for e in get_tree().get_nodes_in_group("enemy"):
 		var dist: float = e.global_position.distance_to(o)
-		if dist < 70: found.enemy.append([dist, e.global_position + Vector3.UP * 1.5])
+		if dist < 70: found.enemy.append([dist, e.global_position + Vector3.UP * 2.0, e.label])
 	var cols := {"wood": RES_COL.wood, "stone": RES_COL.stone, "ore": RES_COL.ore, "enemy": Color(1, 0.3, 0.25)}
 	for k in found:
 		found[k].sort_custom(func(a, b): return a[0] < b[0])
-		for hit in found[k].slice(0, 99 if k == "enemy" else 3): _tag(hit[1], "%s %dm" % ["SCAVENGER" if k == "enemy" else k.to_upper(), roundi(hit[0])], cols[k], hit[0] / 60.0)
+		for hit in found[k].slice(0, 99 if k == "enemy" else 3): _tag(hit[1], "%s %dm" % [hit[2] if k == "enemy" else k.to_upper(), roundi(hit[0])], cols[k], hit[0] / 60.0)
 func _tag(pos: Vector3, text: String, col: Color, delay: float):
 	var l := Label3D.new(); l.text = text; l.modulate = col; l.outline_modulate = Color(0, 0, 0, 0.8); l.outline_size = 10
 	l.font_size = 40; l.pixel_size = 0.0012; l.fixed_size = true; l.no_depth_test = true; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -298,24 +303,56 @@ func set_graphics(c: Dictionary):
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][c.aa]
 	for mi in scatter: mi.multimesh.visible_instance_count = int(mi.multimesh.instance_count * c.grass / 100.0)
 	dust.visible = c.dust > 0
-func spawn_enemy(pos = null) -> Node3D:
+func spawn_enemy(pos = null, kind := "") -> Node3D:
+	if kind == "":  # weighted pick: scavengers are the most common
+		var tot := 0; for k in ENEMIES: tot += ENEMIES[k][3]
+		var roll := rng.randi_range(1, tot)
+		for k in ENEMIES:
+			roll -= ENEMIES[k][3]
+			if roll <= 0: kind = k; break
+	var def: Array = ENEMIES[kind]; var ground: bool = kind != "scav"
 	var p: Vector3 = $Player.global_position
 	for i in 10:
 		var at: Vector3 = pos if pos != null else p + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(45, 70)
 		if pos == null and Vector2(at.x, at.z).length() > 100: continue
-		var e := CharacterBody3D.new(); e.set_script(load("res://enemy.gd")); e.collision_layer = 2
-		var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.8; cs.shape = sh; e.add_child(cs)
-		var m: Node3D = EnemyScene.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * 1.3; e.add_child(m)
-		e.position = at if pos != null else Vector3(at.x, height(at.x, at.z) + 6, at.z); add_child(e); return e
+		var e := CharacterBody3D.new(); e.set_script(load(def[0])); e.collision_layer = 2
+		var m: Node3D = def[1].instantiate(); m.name = "Model"; m.scale = Vector3.ONE * def[2]; e.add_child(m)
+		# hit spheres: scavenger body; walking turret hull; beetle body plus its boulder
+		var hits: Array = {"scav": [[Vector3.ZERO, 0.8]], "crab": [[Vector3(0, 1.0, 0), 0.75]],
+			"beetle": [[Vector3(0, 0.65, 0.1), 0.7], [Vector3(0, 0.8, -1.88), 0.8]]}[kind]
+		for h in hits:
+			var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = h[1]; cs.shape = sh; cs.position = h[0]; e.add_child(cs)
+		if kind == "beetle":
+			var b: Node3D = BoulderScene.instantiate(); b.name = "Boulder"; b.position = Vector3(0, 0.62, -1.45); m.add_child(b)
+		e.position = at if pos != null else Vector3(at.x, height(at.x, at.z) + (0.0 if ground else 6.0), at.z); add_child(e); return e
 	return null
-# Scrap chunks bounce out and get pulled into the drone when it flies close.
-func drop_scrap(pos: Vector3, n: int):
+# Loot from a defeated enemy, plus a 10% chance of a Battery Pack.
+func enemy_loot(pos: Vector3, id: String, n: int):
+	drop_loot(pos, id, n)
+	if rng.randf() < 0.1: drop_loot(pos, "battery", 1)
+# Loot bounces out and gets pulled into the drone when it flies close.
+func drop_loot(pos: Vector3, id: String, n: int):
 	for i in n:
-		var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.35, 0.2, 0.3)
-		var mat := StandardMaterial3D.new(); mat.albedo_color = RES_COL["scrap"]; mat.metallic = 0.6; mat.emission_enabled = true; mat.emission = RES_COL["scrap"] * 0.4
-		bm.material = mat; m.mesh = bm; m.add_to_group("pickup"); add_child(m); m.global_position = pos
+		var m := MeshInstance3D.new(); var mat := StandardMaterial3D.new()
+		match id:
+			"ore": var sm := SphereMesh.new(); sm.radius = 0.22; sm.height = 0.4; sm.radial_segments = 5; sm.rings = 2; m.mesh = sm; mat.albedo_color = RES_COL.ore; mat.metallic = 0.5
+			"stone": var sm := SphereMesh.new(); sm.radius = 0.25; sm.height = 0.38; sm.radial_segments = 6; sm.rings = 3; m.mesh = sm; mat.albedo_color = RES_COL.stone; mat.roughness = 1.0
+			"battery": var cm := CylinderMesh.new(); cm.top_radius = 0.14; cm.bottom_radius = 0.14; cm.height = 0.42; cm.radial_segments = 10; m.mesh = cm; mat.albedo_color = Color(0.3, 0.85, 1); m.rotation.z = 0.5
+			_: var bm := BoxMesh.new(); bm.size = Vector3(0.35, 0.2, 0.3); m.mesh = bm; mat.albedo_color = RES_COL["scrap"]; mat.metallic = 0.6
+		mat.emission_enabled = true; mat.emission = mat.albedo_color * (0.8 if id == "battery" else 0.4)
+		m.material_override = mat; m.set_meta("id", id); m.add_to_group("pickup"); add_child(m); m.global_position = pos
 		var land := pos + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)); land.y = height(land.x, land.z) + 0.4
 		m.create_tween().tween_property(m, "global_position", land, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+# A Rock Roller's rock: a chip of boulder thrown in an arc that lands on the aim point.
+func throw_rock(from: Vector3, at: Vector3, shooter: RID):
+	var b := Node3D.new(); b.set_script(load("res://bullet.gd"))
+	var r: Node3D = BoulderScene.instantiate(); r.scale = Vector3.ONE * 0.3; b.add_child(r)
+	Enemy.skin(r, Color.WHITE)
+	var g := 14.0; var tt := clampf(from.distance_to(at) / 13.0, 0.8, 1.8)
+	b.vel = (at - from) / tt + Vector3.UP * 0.5 * g * tt; b.grav = g
+	b.spin = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	b.dmg = 8.0; b.hostile = true; b.shooter = shooter; b.tint = Color(0.55, 0.45, 0.35); b.life = tt + 2.0
+	add_child(b); b.global_position = from
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
@@ -332,9 +369,12 @@ func _process(d):
 	for m in get_tree().get_nodes_in_group("pickup"):
 		m.rotation.y += d * 2.0
 		var dist: float = m.global_position.distance_to(pl.global_position)
-		if room("scrap") <= 0: continue
+		var id: String = m.get_meta("id", "scrap")
+		if room(id) <= 0: continue
 		if dist < 1.5:
-			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("pop", null, -8); m.queue_free()
+			if inv.has(id): add_res({id: 1}, m.global_position + Vector3.UP)
+			else: craft.kit[id] += 1; float_text(m.global_position + Vector3.UP, "+1 Battery Pack", Color(0.3, 0.85, 1)); menu.refresh()
+			sfx("pop", null, -8); m.queue_free()
 		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
 	if state == "playing":
 		play_time += d; scan_t -= d

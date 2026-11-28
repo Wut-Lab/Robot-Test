@@ -32,5 +32,5 @@ func _physics_process(d):
 	if cd <= 0 and abs(angle_difference(head.global_rotation.y, want)) < 0.15:
 		cd = 1.0
 		var muzzle := head.global_position + head.global_basis.z * 1.3 + Vector3.UP * 0.18
-		w.shoot(muzzle, best.global_position - muzzle, 40.0, 1.0, false, get_parent().get_rid(), Color(1, 0.75, 0.2))
+		w.shoot(muzzle, best.global_position + Vector3.UP * (0.0 if best.kind == "scav" else 0.9) - muzzle, 40.0, 1.0, false, get_parent().get_rid(), Color(1, 0.75, 0.2))
 		w.sfx("shoot", muzzle, -10)

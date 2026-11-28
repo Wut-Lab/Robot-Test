@@ -5,9 +5,12 @@ var shooter: RID
 var dmg := 1.0
 var hostile := false  # fired by an enemy: hurts the player, not enemies
 var tint := Color(1, 0.55, 0.15)
+var grav := 0.0   # thrown rocks fall in an arc
+var spin := Vector3.ZERO
 func _physics_process(d):
 	life -= d
 	if life <= 0: queue_free(); return
+	vel.y -= grav * d; if spin != Vector3.ZERO: rotation += spin * d
 	var from: Vector3 = global_position; var to: Vector3 = from + vel * d
 	var q := PhysicsRayQueryParameters3D.create(from, to); q.exclude = [shooter]
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)

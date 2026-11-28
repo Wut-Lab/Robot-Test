@@ -202,7 +202,7 @@ func _title_ui(cl: CanvasLayer):
 	var hv := VBoxContainer.new(); hv.add_theme_constant_override("separation", 10); hv.custom_minimum_size.x = 380; title_help.add_child(hv)
 	_title("HOW TO PLAY", hv)
 	var h := Label.new(); h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; h.add_theme_font_size_override("font_size", 16); hv.add_child(h)
-	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot scavenger drones for scrap. Land on the glowing pad to recharge and store what you carry.\n\n"
+	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot enemies for loot: scavenger drones drop scrap, Walking Turrets drop ore and Rock Rollers drop stone. Any of them may drop a Battery Pack. Land on the glowing pad to recharge and store what you carry.\n\n"
 	if w.touch: h.text += "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\n▲ ▼: fly up / down"
 	else: h.text += "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar     B: use a battery\nSpace / Shift: fly up / down"
 	slots_pan = PanelContainer.new(); slots_pan.add_theme_stylebox_override("panel", title_help.get_theme_stylebox("panel")); row.add_child(slots_pan)
