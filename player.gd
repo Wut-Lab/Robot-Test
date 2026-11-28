@@ -175,7 +175,7 @@ func _unhandled_input(e):
 		else: firing = e.pressed
 	if e is InputEventMouseButton and cr.placing != "" and e.pressed:
 		if e.button_index == MOUSE_BUTTON_RIGHT: cr.cancel(); return
-		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: cr.rotate_piece(); return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: cr.rotate_piece(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not DisplayServer.is_touchscreen_available():
 		collecting = e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and cr.placing == ""
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

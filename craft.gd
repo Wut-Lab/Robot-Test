@@ -95,12 +95,12 @@ func cancel():
 	placing = ""
 	if ghost: ghost.queue_free(); ghost = null
 
-func rotate_piece(): rot += PI / 2
+func rotate_piece(dir := 1): rot = wrapf(rot + dir * deg_to_rad(15.0), 0.0, TAU)  # 24 angles
 
 func _unhandled_input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_C and (w.state == "playing" or w.state == "crafting"): toggle()
-		elif e.keycode == KEY_R and placing != "": rotate_piece()
+		elif e.keycode == KEY_R and placing != "": rotate_piece(-1 if e.shift_pressed else 1)
 
 func _process(_d):
 	if placing == "" or not ghost: return

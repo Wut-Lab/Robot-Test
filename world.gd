@@ -206,7 +206,7 @@ func _process(d):
 	if toast_t <= 0:
 		hud.text = ""
 		if craft.placing != "":
-			hud.text = "%s: %s" % [craft.RECIPES[craft.placing].name, "FIRE place • COLLECT rotate • CRAFT cancel" if touch else "click place • R rotate • right-click cancel"]
+			hud.text = "%s %d°: %s" % [craft.RECIPES[craft.placing].name, roundi(rad_to_deg(craft.rot)) % 360, "FIRE place • COLLECT rotate • CRAFT cancel" if touch else "click place • R rotate • right-click cancel"]
 		if state == "playing" and bf <= 0: hud.text = "Battery empty! Limp back to the pad"
 		elif state == "playing" and bf < 0.2 and craft.placing == "": hud.text = "Battery low, return to the pad"
 	var t := ""
