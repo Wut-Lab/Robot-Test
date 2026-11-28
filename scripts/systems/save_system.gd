@@ -40,7 +40,7 @@ func write(quiet := true):
 		if e.global_position.distance_to(p.global_position) < NEAR: enemies.append([e.position.x, e.position.y, e.position.z, e.hp, e.kind])
 	var d := {"v": 1, "enemies": enemies, "enemy_t": w.enemies.timer, "seeds": w.seeds, "saved": int(Time.get_unix_time_from_system()), "time": w.play_time,
 		"player": [p.global_position.x, p.global_position.y, p.global_position.z, p.look_yaw, p.look_pitch, p.battery, p.hull],
-		"inv": w.inventory.carried, "bank": w.inventory.stored, "kit": w.craft.kit, "qbar": w.qbar.ids, "taken": w.taken, "built": built, "balloons": balloons, "loot": w.loot.snapshot()}
+		"inv": w.inventory.carried, "bank": w.inventory.stored, "kit": w.craft.kit, "qbar": w.qbar.ids, "taken": w.taken, "built": built, "balloons": balloons, "loot": w.loot.snapshot(), "piles": w.piles.snapshot(), "pile_t": w.piles.timer}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
 	if f == null: w.hud.toast("Couldn't save!", 2.0); return
 	f.store_string(JSON.stringify(d)); f.close()
@@ -58,7 +58,7 @@ func apply(d: Dictionary):
 	for e in d.get("enemies", []):
 		var en := w.enemies.spawn(Vector3(e[0], e[1], e[2]), e[4] if e.size() > 4 else "scav")
 		if en: en.hp = e[3]
-	for l in d.get("loot", []): w.loot.drop(Vector3(l[1], l[2], l[3]), l[0], 1, false)
+	for l in d.get("loot", []): w.loot.drop(Vector3(l[1], l[2], l[3]), l[0], 1, false, l[4] if l.size() > 4 else 0.0)
 	var gone := {}
 	for r in d.taken: gone[int(r)] = true; w.taken.append(int(r))
 	for b in get_tree().get_nodes_in_group("res"):

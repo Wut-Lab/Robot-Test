@@ -6,13 +6,13 @@ extends Node
 
 const SLOTS := 16
 const RESOURCE_STACK := 25
-const COLORS := {"wood": Color(0.85, 0.6, 0.3), "stone": Color(0.8, 0.8, 0.82), "ore": Color(1, 0.6, 0.15), "scrap": Color(0.6, 0.85, 1)}
+const COLORS := {"wood": Color(0.85, 0.6, 0.3), "stone": Color(0.8, 0.8, 0.82), "ore": Color(1, 0.6, 0.15), "scrap": Color(0.6, 0.85, 1), "copper": Color(0.95, 0.5, 0.4)}
 const USABLE := ["battery", "repair"]  # kit items you use up rather than place
 const BATTERY_PACK_CHARGE := 20.0
 const REPAIR_KIT_HULL := 20.0
 
-var carried := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0}
-var stored := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0}
+var carried := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0}
+var stored := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0}
 
 @onready var w: World = get_parent()
 
@@ -26,7 +26,7 @@ func count(id: String) -> int: return carried[id] if is_resource(id) else w.craf
 
 func stack(id: String) -> int:
 	if is_resource(id): return RESOURCE_STACK
-	return 5 if id in ["battery", "repair", "turret"] else 10
+	return 5 if id in ["battery", "repair", "turret", "port"] else 10
 
 
 ## [[id, n], ...] in inventory order, split into stacks.

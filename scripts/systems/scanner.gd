@@ -24,19 +24,21 @@ func scan() -> void:
 	p.battery -= BATTERY_COST; cooldown = COOLDOWN; w.fx.sfx("scan", null, -8)
 	var o: Vector3 = p.global_position
 	_ring(o)
-	var found := {"wood": [], "stone": [], "ore": [], "enemy": []}
+	var found := {"wood": [], "stone": [], "ore": [], "pile": [], "enemy": [], "home": []}
 	for b in get_tree().get_nodes_in_group("res"):
 		var dist: float = b.global_position.distance_to(o)
-		if dist < RANGE: found[b.get_meta("give").keys()[0]].append([dist, b.global_position + Vector3.UP * 3, ""])
+		if dist < RANGE: found[b.get_meta("scan_as", b.get_meta("give").keys()[0])].append([dist, b.global_position + Vector3.UP * 3, ""])
 	for e in get_tree().get_nodes_in_group("enemy"):
 		var dist: float = e.global_position.distance_to(o)
 		if dist < RANGE: found.enemy.append([dist, e.global_position + Vector3.UP * 2.0, e.label])
-	var cols := {"wood": Inventory.COLORS.wood, "stone": Inventory.COLORS.stone, "ore": Inventory.COLORS.ore, "enemy": Color(1, 0.3, 0.25)}
+	found.home.append([w.pad_pos.distance_to(o), w.pad_pos + Vector3.UP * 3, "HOME"])  # home is always tagged, however far
+	var cols := {"wood": Inventory.COLORS.wood, "stone": Inventory.COLORS.stone, "ore": Inventory.COLORS.ore, "pile": Inventory.COLORS.copper,
+		"enemy": Color(1, 0.3, 0.25), "home": Color(0.3, 0.9, 1)}
 	for k in found:
 		found[k].sort_custom(func(a, b): return a[0] < b[0])
 		for hit in found[k].slice(0, 99 if k == "enemy" else PER_RESOURCE):
-			var name: String = hit[2] if k == "enemy" else k.to_upper()
-			_tag(hit[1], "%s %dm" % [name, roundi(hit[0])], cols[k], hit[0] / 60.0)  # tags pop in as the ring passes
+			var name: String = hit[2] if hit[2] != "" else ("SCRAP PILE" if k == "pile" else k.to_upper())
+			_tag(hit[1], "%s %dm" % [name, roundi(hit[0])], cols[k], minf(hit[0], RANGE) / 60.0)  # tags pop in as the ring passes
 
 
 func _ring(o: Vector3) -> void:

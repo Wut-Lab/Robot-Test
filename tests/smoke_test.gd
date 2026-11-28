@@ -44,6 +44,7 @@ func _process(_d):
 			var got := {}
 			for b in w.get_tree().get_nodes_in_group("res"):
 				var k: String = b.get_meta("give").keys()[0]
+				if b.has_meta("scan_as"): continue  # scrap piles are tested later
 				if got.has(k): continue
 				got[k] = true; p.global_position = b.global_position + Vector3(0, 3, 3)
 				for i in 200: w.collect(b, 0.2, b.global_position)
@@ -57,29 +58,52 @@ func _process(_d):
 			for id in w.craft.RECIPES: all = all and w.craft.kit[id] == 1
 			ok("crafted every recipe", all, w.craft.kit)
 			# place each piece by aiming at the ground ahead
-			p.global_position = w.pad_pos + Vector3(0, 3, 10); p.look_yaw = 0.0; p.look_pitch = -0.6
+			p.global_position = w.pad_pos + Vector3(0, 3, 16); p.look_yaw = 0.0; p.look_pitch = -0.6
 			next()
 		4:
 			if el() < 300: return false
-			var kinds := ["wall", "pillar", "floor", "roof", "turret"]
+			var kinds := ["wall", "pillar", "floor", "roof", "turret", "port"]
 			var i: int = notes.get("pi", 0)
 			if i >= kinds.size():
 				var n: int = w.get_tree().get_nodes_in_group("built").size()
-				ok("placed every piece", n == kinds.size(), n); next(); return false
+				ok("placed every piece (old port replaced)", n == kinds.size(), n)
+				var drops := 0
+				for m in w.get_tree().get_nodes_in_group("pickup"): if m.has_meta("life"): drops += 1
+				ok("old port drops half its parts, on a timer", drops == 5, drops)
+				ok("home moved to the new port", Vector2(w.pad_pos.x, w.pad_pos.z).length() > 3.0, w.pad_pos)
+				var ports := 0
+				for b in w.get_tree().get_nodes_in_group("built"): if b.get_meta("kind") == "port" and not b.is_queued_for_deletion(): ports += 1
+				ok("only one charging port", ports == 1, ports)
+				next(); return false
 			if w.craft.placing == "": w.craft.start_place(kinds[i]); p.look_yaw += 0.5; notes.pi_t = Time.get_ticks_msec(); return false
 			if Time.get_ticks_msec() - notes.pi_t < 250: return false
 			w.craft.rotate_piece(); w.craft.place()
-			if w.craft.placing != "": print("  could not place ", kinds[i], " valid=", w.craft.valid); w.craft.cancel()
+			if w.craft.placing != "":
+				var cam: Camera3D = w.get_viewport().get_camera_3d(); var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * 30); q.exclude = [p.get_rid()]
+				var hit: Dictionary = w.get_world_3d().direct_space_state.intersect_ray(q)
+				print("  could not place ", kinds[i], " valid=", w.craft.valid, " ghost=", w.craft.ghost.global_position, " hit=", hit.get("collider"), " groups=", hit.get("collider").get_groups() if hit else [])
+				w.craft.cancel()
 			notes.pi = i + 1
 		5:  # quick bar + consumables
 			w.qbar.ids = ["battery", "repair", "", "", "", ""]
 			w.qbar.select(0); p.battery = 50; ok("qbar battery use", w.qbar.use() and p.battery == 70, p.battery)
 			w.qbar.select(1); p.hull = 50; ok("qbar repair use", w.qbar.use() and p.hull == 70, p.hull)
 			p.battery = 100; w.scanner.cooldown = 0; w.scanner.scan(); ok("scan costs battery", p.battery == 96)
+			# scrap piles
+			ok("scrap piles at the start", w.piles.count() >= 3, w.piles.count())
+			var pile: Node3D = null
+			for b in w.get_tree().get_nodes_in_group("res"): if b.get_meta("scan_as", "") == "pile": pile = b; break
+			for k in w.inventory.carried: w.inventory.carried[k] = 0
+			var give: Dictionary = pile.get_meta("give").duplicate(); var before: int = w.piles.count()
+			for i in 300: w.collect(pile, 0.2, pile.global_position)
+			ok("mining a pile gives its scrap, stone, wood and copper", w.inventory.carried.scrap == give.scrap and w.inventory.carried.copper == give.copper and w.inventory.carried.wood == give.wood, w.inventory.carried)
+			ok("a mined pile is gone", w.piles.count() == before - 1)
+			notes.piles_before = before; w.piles.timer = 0.01  # the next pile is due now
 			next()
 		6:  # fight: one of each enemy near the turret
 			for b in w.get_tree().get_nodes_in_group("built"): if b.get_meta("kind") == "turret": turret = b
 			ok("turret built", turret != null)
+			ok("a new pile appears over time", w.piles.count() == notes.piles_before, w.piles.count())
 			var c: Vector3 = turret.global_position if turret else p.global_position
 			for k in ["scav", "crab", "beetle"]:
 				var a := randf() * TAU; var at := c + Vector3(cos(a), 0, sin(a)) * 14
@@ -115,6 +139,7 @@ func _process(_d):
 		10:  # save / load round trip
 			notes.inv = w.inventory.carried.duplicate(); notes.bank = w.inventory.stored.duplicate(); notes.kit = w.craft.kit.duplicate()
 			notes.built = w.get_tree().get_nodes_in_group("built").size(); notes.taken = w.taken.size()
+			notes.piles = w.piles.count(); notes.pad = w.pad_pos
 			w.enemies.spawn(p.global_position + Vector3(10, 0, 0), "crab")
 			w.loot.drop(p.global_position + Vector3(30, 0, 0), "ore", 1, false); notes.loot = w.loot.snapshot().size()
 			w.save.write(); load_world(4); next()
@@ -123,6 +148,8 @@ func _process(_d):
 			ok("load: inv/bank/kit", w.inventory.carried == notes.inv and w.inventory.stored == notes.bank and w.craft.kit == notes.kit)
 			ok("load: built", w.get_tree().get_nodes_in_group("built").size() == notes.built)
 			ok("load: taken", w.taken.size() == notes.taken)
+			ok("load: scrap piles", w.piles.count() == notes.piles, notes.piles)
+			ok("load: home port", w.pad_pos.is_equal_approx(notes.pad), w.pad_pos)
 			ok("load: loot on the ground", w.loot.snapshot().size() == notes.loot, notes.loot)
 			var kinds := []; for e in w.get_tree().get_nodes_in_group("enemy"): kinds.append(e.kind)
 			ok("load: enemy kinds", "crab" in kinds, kinds)

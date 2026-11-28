@@ -20,6 +20,11 @@ func _draw():
 		"scrap":
 			for i in 8: draw_rect(Rect2(c - Vector2(s, s) * 0.06 + Vector2.from_angle(i * TAU / 8) * s * 0.26, Vector2(s, s) * 0.12), Color(0.55, 0.75, 0.9))
 			draw_circle(c, s * 0.24, Color(0.55, 0.75, 0.9)); draw_circle(c, s * 0.1, Color(0.15, 0.2, 0.25))
+		"copper":  # a coil of copper wire
+			for i in 3: draw_arc(c + Vector2(s * (-0.12 + i * 0.12), 0), s * 0.2, 0, TAU, 16, Color(0.95, 0.5, 0.35) if i % 2 == 0 else Color(1, 0.68, 0.5), s * 0.06)
+		"port":  # the charging deck with its glowing ring
+			draw_circle(c + Vector2(0, s * 0.06), s * 0.38, Color(0.25, 0.27, 0.32)); draw_arc(c + Vector2(0, s * 0.06), s * 0.25, 0, TAU, 24, Color(0.3, 0.9, 1), s * 0.06)
+			for x in [0.16, 0.84]: draw_rect(Rect2(s * (x - 0.05), s * 0.16, s * 0.1, s * 0.3), Color(0.95, 0.5, 0.35))
 		"wall":
 			for i in 4: draw_rect(Rect2(s * (0.18 + i * 0.16), s * 0.22, s * 0.14, s * 0.58), Color(0.72, 0.48, 0.25) if i % 2 == 0 else Color(0.82, 0.58, 0.32))
 		"pillar":

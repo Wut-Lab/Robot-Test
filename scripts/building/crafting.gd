@@ -8,10 +8,11 @@ const RECIPES := {
 	"floor": {"name": "Wooden Floor", "cost": {"wood": 4}, "desc": "A flat plank floor tile.", "scene": preload("res://assets/models/floor.glb")},
 	"roof": {"name": "Wooden Roof", "cost": {"wood": 4}, "desc": "Sits on top of nearby walls and pillars.", "scene": preload("res://assets/models/roof.glb"), "roof": true},
 	"turret": {"name": "Simple Turret", "cost": {"scrap": 3, "ore": 3}, "desc": "Shoots enemies within 22 m. 30 HP.", "scene": preload("res://assets/models/defense_turret.glb"), "script": "res://scripts/building/defense_turret.gd"},
+	"port": {"name": "Charging Port", "cost": {"copper": 4, "scrap": 3, "stone": 2}, "desc": "Your home base: recharges, repairs and stores. Building a new one moves home there and breaks the old one (half its parts drop for 5 min).", "scene": preload("res://assets/models/charging_port.glb")},
 	"battery": {"name": "Battery Pack", "cost": {"scrap": 2, "ore": 1}, "desc": "Restores 20 battery. Use it here, from the quick bar, or press B."},
 	"repair": {"name": "Repair Kit", "cost": {"scrap": 1, "ore": 1, "wood": 1}, "desc": "Restores 20 hull. Use it here, from the quick bar, or press H."},
 }
-var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0, "turret": 0, "battery": 0, "repair": 0}
+var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0, "turret": 0, "battery": 0, "repair": 0, "port": 0}
 var placing := ""
 var rot := 0.0
 var valid := false
@@ -85,7 +86,7 @@ func _process(_d):
 	if hit.is_empty(): ghost.hide(); valid = false; return
 	var p: Vector3 = hit.position; p.x = snappedf(p.x, 0.5); p.z = snappedf(p.z, 0.5)
 	p.y = _base_height(p, hit.collider)
-	valid = Vector2(p.x - w.pad_pos.x, p.z - w.pad_pos.z).length() > 3.0
+	valid = placing == "port" or Vector2(p.x - w.pad_pos.x, p.z - w.pad_pos.z).length() > 3.0  # keep the landing pad clear
 	for b in get_tree().get_nodes_in_group("built"):
 		if Vector2(b.position.x - p.x, b.position.z - p.z).length() < 0.5 and abs(b.position.y - p.y) < 0.15: valid = false
 	ghost.show(); ghost.global_transform = Transform3D(Basis(Vector3.UP, rot), p)
@@ -108,6 +109,7 @@ func place():
 	if placing == "" or not ghost or not ghost.visible: return
 	if not valid: w.hud.deny("Can't place there"); return
 	var body := spawn_piece(placing, ghost.global_transform)
+	if placing == "port": w.base.replace(body)
 	w.fx.sfx("place", body.position, 0.0)
 	kit[placing] -= 1
 	if kit[placing] <= 0: cancel()
@@ -116,7 +118,11 @@ func spawn_piece(id: String, xf: Transform3D) -> StaticBody3D:
 	var box: AABB = boxes[id]
 	var body := StaticBody3D.new(); body.add_to_group("built"); body.set_meta("kind", id)
 	body.collision_layer = 1 | World.OBSTACLE_LAYER  # walking enemies steer around it
-	var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = box.size; cs.shape = sh; cs.position = box.get_center()
+	var cs := CollisionShape3D.new()
+	if id == "port":  # a flat deck you can land on; the coil pylons are just for show
+		var cy := CylinderShape3D.new(); cy.radius = 2.0; cy.height = 0.3; cs.shape = cy; cs.position.y = 0.15
+	else:
+		var sh := BoxShape3D.new(); sh.size = box.size; cs.shape = sh; cs.position = box.get_center()
 	body.add_child(cs)
 	var m: Node3D = RECIPES[id].scene.instantiate(); body.add_child(m)
 	for mi in m.find_children("*", "MeshInstance3D", true, false): mi.material_override = built_mat

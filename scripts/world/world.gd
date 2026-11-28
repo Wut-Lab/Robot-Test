@@ -20,7 +20,7 @@ var free_t := 0.0         # how long the mouse has been free during play; pauses
 var seeds := []           # [hills, ridges, mountain mask, trees/scenery]
 var taken := []           # ids of trees and rocks already collected
 var play_time := 0.0
-var pad_pos := Vector3.ZERO
+var pad_pos := Vector3.ZERO     # the home Charging Port (HomeBase keeps this up to date)
 var gfx_cur := {}
 var scatter := []         # grass and flower MultiMeshes
 var clouds: MultiMeshInstance3D
@@ -38,6 +38,8 @@ var enemies: EnemySpawner
 var scanner: Scanner
 var music: Music
 var craft: Crafting
+var base: HomeBase
+var piles: ScrapPiles
 var menu: PauseMenu
 var options: OptionsMenu
 var title: TitleScreen
@@ -60,7 +62,6 @@ func _ready() -> void:
 	scatter = Scenery.scatter(self, terrain.height, int(seeds[3]) + 1)
 	clouds = Scenery.clouds(self, int(seeds[3]) + 2)
 	dust = Scenery.dust(self)
-	_build_pad()
 	fx = _add(Fx.new(), "Fx")
 	ui = _add(UiKit.new(), "Ui")
 	hud = _add(Hud.new(), "Hud")
@@ -71,6 +72,8 @@ func _ready() -> void:
 	scanner = _add(Scanner.new(), "Scanner")
 	music = _add(Music.new(), "Music")
 	craft = _add(Crafting.new(), "Craft")
+	base = _add(HomeBase.new(), "Base")
+	piles = _add(ScrapPiles.new(), "ScrapPiles")
 	# menus draw on the HUD's canvas, in this order; the hit flash and crosshair go on top
 	menu = _add(PauseMenu.new(), "Menu"); menu.build(hud)
 	title = _add(TitleScreen.new(), "Title"); title.build(hud)
@@ -88,6 +91,8 @@ func _ready() -> void:
 	set_graphics(options.gfx_opts())
 	gameover = _add(GameOver.new(), "GameOver")
 	save.apply(data)
+	base.setup()
+	piles.setup(data)
 	title.boot()
 
 
@@ -96,19 +101,6 @@ func _add(n: Node, nm: String) -> Node:
 
 
 # ---- world pieces ----
-
-## Charging pad at the start: recharges the battery, repairs the hull and stores what you carry.
-func _build_pad() -> void:
-	pad_pos = Vector3(0, terrain.height(0, 0), 0)
-	var body := StaticBody3D.new(); body.position = pad_pos; body.collision_layer = 1 | OBSTACLE_LAYER; add_child(body)
-	var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new(); sh.radius = 1.8; sh.height = 0.3; cs.shape = sh; body.add_child(cs)
-	var disc := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 1.8; cm.bottom_radius = 2.0; cm.height = 0.3
-	var dm := StandardMaterial3D.new(); dm.albedo_color = Color(0.22, 0.24, 0.28); dm.metallic = 0.5; cm.material = dm
-	disc.mesh = cm; body.add_child(disc)
-	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 1.25; tm.outer_radius = 1.45
-	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.3, 0.9, 1); rm.emission_enabled = true; rm.emission = Color(0.2, 0.8, 1); rm.emission_energy_multiplier = 2.0
-	tm.material = rm; ring.mesh = tm; ring.position.y = 0.16; ring.scale.y = 0.3; body.add_child(ring)
-
 
 func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> CompanionRobot:
 	var r := CompanionRobot.new(); r.name = nm; r.collision_layer = 2 | OBSTACLE_LAYER
@@ -155,7 +147,8 @@ func collect(b: Node3D, k: float, at: Vector3) -> void:
 		mm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * 0.001), xf.origin))
 		for i in 6: fx.bit(at + Vector3(randf_range(-1, 1), randf_range(0, 1.5), randf_range(-1, 1)), col)
 		inventory.add(give, at + Vector3.UP); fx.sfx("chop" if give.has("wood") else "mine", at, -2)
-		taken.append(b.get_meta("rid")); b.remove_from_group("res"); b.queue_free()
+		if b.get_meta("rid") >= 0: taken.append(b.get_meta("rid"))  # scrap piles (rid -1) are saved separately
+		b.remove_from_group("res"); b.queue_free()
 		return
 	var sh := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.06
 	mm.set_instance_transform(idx, Transform3D(xf.basis * (1.0 - 0.45 * p), xf.origin + sh))
