@@ -93,6 +93,9 @@ func _process(_d):
 			ok("scrap piles at the start", w.piles.count() >= 3, w.piles.count())
 			var pile: Node3D = null
 			for b in w.get_tree().get_nodes_in_group("res"): if b.get_meta("scan_as", "") == "pile": pile = b; break
+			for m in w.get_tree().get_nodes_in_group("pickup") + w.get_tree().get_nodes_in_group("enemy"):  # earlier loot, and enemies the turrets could kill
+				m.remove_from_group("pickup"); m.remove_from_group("enemy"); m.queue_free()
+			w.enemies.timer = 9999.0
 			for k in w.inventory.carried: w.inventory.carried[k] = 0
 			var give: Dictionary = pile.get_meta("give").duplicate(); var before: int = w.piles.count()
 			for i in 300: w.collect(pile, 0.2, pile.global_position)

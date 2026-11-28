@@ -84,6 +84,7 @@ func _process(d: float) -> void:
 	var p: Player = w.player
 	var playing := w.state == "playing"
 	crosshair.visible = playing; inv_lbl.visible = playing; clock.visible = playing
+	bat_bar.visible = playing or w.state == "menu"; hull_bar.visible = bat_bar.visible  # not over the title screen
 	clock.text = w.daynight.clock() + ("  NIGHT" if w.daynight.night else "")
 	clock.modulate = Color(0.7, 0.8, 1) if w.daynight.night else Color(1, 0.95, 0.8)
 	var bf: float = p.battery / p.max_battery

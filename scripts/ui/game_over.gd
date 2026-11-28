@@ -33,7 +33,7 @@ func _ready():
 
 func start():
 	w.state = "over"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var p: Player = w.player; p.hull = 0.0; p.hide(); p.hum.stop(); w.hud.banner.hide(); p.beam.hide(); p.velocity = Vector3.ZERO
+	var p: Player = w.player; p.hull = 0.0; p.hide(); p.hum.stop(); p.touch_layer.hide(); w.hud.banner.hide(); p.beam.hide(); p.velocity = Vector3.ZERO
 	p.set_physics_process(false); p.set_process_unhandled_input(false)
 	w.music.fade_out(1.5)  # the world music fades away
 	var tw := create_tween().set_parallel()

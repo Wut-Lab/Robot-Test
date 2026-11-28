@@ -53,6 +53,7 @@ var stick_base: Control
 var stick_knob: Control
 var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
+var touch_layer: CanvasLayer  # hidden on the title screen and Game Over
 var held_btn := {}  # touch index -> button it pressed
 var stick_id := -1
 var look_id := -1
@@ -115,6 +116,7 @@ func damage(n: float) -> void:
 func _physics_process(d: float) -> void:
 	shield = maxf(0.0, shield - d)
 	if collect_lbl:
+		touch_layer.visible = w.state == "playing" or w.state == "menu"
 		var placing: bool = w.craft.placing != ""
 		_relabel(collect_lbl, "PLACE" if placing else ("USE" if w.qbar.held() in Inventory.USABLE else "COLLECT"))
 		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")
@@ -299,7 +301,7 @@ func _notification(what: int) -> void:
 # ---- touch UI ----
 
 func _build_touch_ui() -> void:
-	var cl := CanvasLayer.new(); add_child(cl)
+	var cl := CanvasLayer.new(); add_child(cl); touch_layer = cl
 	stick_base = _circle(70, Color(1, 1, 1, 0.15)); stick_knob = _circle(32, Color(1, 1, 1, 0.4))
 	cl.add_child(stick_base); cl.add_child(stick_knob); stick_base.hide(); stick_knob.hide()
 	if not w.touch: return
