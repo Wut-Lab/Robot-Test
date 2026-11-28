@@ -25,6 +25,10 @@ func _ready():
 		var l := Label.new(); l.text = "FIRE"; l.size = fire_btn.size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		fire_btn.add_child(l)
+		craft_btn = _circle(38, Color(0.95,0.6,0.25,0.4)); cl.add_child(craft_btn)
+		var cl3 := Label.new(); cl3.text = "CRAFT"; cl3.size = craft_btn.size
+		cl3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cl3.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		craft_btn.add_child(cl3)
 		up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
 		collect_btn = _circle(42, Color(0.3,0.9,1,0.35)); cl.add_child(collect_btn)
 		var cl2 := Label.new(); cl2.text = "COLLECT"; cl2.size = collect_btn.size
@@ -51,6 +55,7 @@ var charging := false
 var collecting := false
 var collect_id := -1
 var collect_btn: Control
+var craft_btn: Control
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
 func damage(n: float):
@@ -128,10 +133,15 @@ func _notification(what):
 		for i in [stick_id, look_id, fire_id, up_id, down_id, collect_id]: _release(i)
 func _place(ctrl: Control, at: Vector2): ctrl.position = at - ctrl.size / 2
 func _unhandled_input(e):
+	var cr: Node = get_parent().craft
+	if get_parent().state == "crafting": return
 	if e is InputEventScreenTouch:
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
 			_release(e.index)
+			if _hit(craft_btn, e.position): cr.toggle(); return
+			if cr.placing != "" and _on_fire_btn(e.position): cr.place(); return
+			if cr.placing != "" and _hit(collect_btn, e.position): cr.rotate_piece(); return
 			if _on_fire_btn(e.position): fire_id = e.index; firing = true; return
 			if _hit(collect_btn, e.position): collect_id = e.index; collecting = true; return
 			if _hit(up_btn, e.position): up_id = e.index; return
@@ -160,9 +170,14 @@ func _unhandled_input(e):
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif cr.placing != "":
+			if e.pressed: cr.place()
 		else: firing = e.pressed
+	if e is InputEventMouseButton and cr.placing != "" and e.pressed:
+		if e.button_index == MOUSE_BUTTON_RIGHT: cr.cancel(); return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: cr.rotate_piece(); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not DisplayServer.is_touchscreen_available():
-		collecting = e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		collecting = e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and cr.placing == ""
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, min(1.0, 20 * d))
@@ -181,6 +196,7 @@ func _physics_process(d):
 	if fire_btn:
 		_place(fire_btn, vs - Vector2(90, 90))
 		_place(collect_btn, vs - Vector2(90, 210))
+		_place(craft_btn, Vector2(70, 150))
 		_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
 	var v := float(Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_Q) or down_id != -1)
 	velocity.y = v * 4.0

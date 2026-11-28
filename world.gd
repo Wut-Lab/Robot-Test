@@ -18,6 +18,8 @@ var inv_lbl: Label
 var bat_bar: ProgressBar
 var hull_bar: ProgressBar
 var banner: Label
+var craft: Node
+var crosshair: Label
 func height(x: float, z: float) -> float:
 	# gentle hills, flat near the start, with random mountain ranges further out
 	var d := Vector2(x, z).length()
@@ -62,10 +64,11 @@ func _ready():
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
 	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
+	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); craft.ui(cl)
 	show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
-	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch)
+	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch); crosshair = ch
 	for i in 5: spawn_target()
 	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
@@ -178,8 +181,8 @@ func boom(pos: Vector3, s: float):
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
 func show_start():
 	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies.\nLand on the glowing pad to recharge and store what you carry.\n\n"
-	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks\n▲ ▼ fly up / down\n\nTap to start"
-	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
+	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks   •   CRAFT: build menu\n▲ ▼ fly up / down\n\nTap to start"
+	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect   •   C: craft\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
 	banner.text = t; banner.show()
 func _unhandled_input(e):
 	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
@@ -192,6 +195,7 @@ func _process(d):
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0
 	if state == "playing" and free_t > 0.5:
 		state = "paused"; banner.text = "PAUSED\n\nClick to resume"; banner.show()
+	crosshair.visible = state != "crafting"
 	var p = $Player
 	var bf: float = p.battery / p.max_battery
 	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100
@@ -201,10 +205,14 @@ func _process(d):
 	toast_t -= d
 	if toast_t <= 0:
 		hud.text = ""
+		if craft.placing != "":
+			hud.text = "%s: %s" % [craft.RECIPES[craft.placing].name, "FIRE place • COLLECT rotate • CRAFT cancel" if touch else "click place • R rotate • right-click cancel"]
 		if state == "playing" and bf <= 0: hud.text = "Battery empty! Limp back to the pad"
-		elif state == "playing" and bf < 0.2: hud.text = "Battery low, return to the pad"
+		elif state == "playing" and bf < 0.2 and craft.placing == "": hud.text = "Battery low, return to the pad"
 	var t := ""
 	for k in inv: t += "%s %d   (base %d)\n" % [k.capitalize(), inv[k], bank[k]]
+	for id in craft.kit:
+		if craft.kit[id] > 0: t += "%s x%d\n" % [craft.RECIPES[id].name, craft.kit[id]]
 	inv_lbl.text = t
 func float_text(pos: Vector3, text: String, col := Color(1, 0.9, 0.2)):
 	var l := Label3D.new(); l.text = text; l.font_size = 64; l.outline_size = 12
