@@ -1,7 +1,7 @@
 class_name World
 extends Node3D
 ## Root of the game scene. Builds the world from its seeds, owns the game state and wires the
-## subsystems together. Other scripts reach shared systems through it, e.g. `w.fx.sfx("pop")`.
+## subsystems together. Other scripts reach shared systems through it, e.g. `w.fx.sfx("boom")`.
 ##
 ## state: "start" (title screen or click-to-continue), "playing", "menu" (paused), "over" (Game Over).
 
