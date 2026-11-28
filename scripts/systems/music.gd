@@ -1,19 +1,23 @@
 class_name Music
 extends Node
 ## Background music. A peaceful 3-minute loop plays everywhere (title, menus, play); a windy theme
-## crossfades in as the drone climbs. Both keep running so each picks up where it was.
+## crossfades in as the drone climbs. Each has a night version (2-minute loops in B minor) that fades
+## in as night falls (DayNight.dark). All four keep running so each picks up where it was.
 
 const HIGH := [26.0, 38.0]  # the high-altitude theme fades in between these heights
 const FADE_TIME := 4.0
+const NIGHT_FADE := 8.0    # seconds for the night themes to follow the sky
+const BASE_DB := [-9.0, -6.0, -6.5, -4.0]  # main, high, night, night high
 
-var players := []  # [main theme, high-altitude theme]
+var players := []  # [main theme, high-altitude theme, night theme, night high theme]
 var high := 0.0    # 0 = main theme, 1 = high theme
+var night := 0.0   # 0 = day themes, 1 = night themes
 
 @onready var w: World = get_parent()
 
 
 func _ready() -> void:
-	for k in ["music", "wind"]:
+	for k in ["music", "wind", "night", "night_high"]:
 		var mp := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://assets/audio/%s.ogg" % k); ms.loop = true
 		mp.stream = ms; mp.bus = "Music"; add_child(mp); mp.play(); players.append(mp)
 
@@ -22,12 +26,14 @@ func _process(d: float) -> void:
 	if w.state != "over": update(d)
 
 
-## Crossfades by the drone's height. snap jumps straight to the right mix.
+## Crossfades by the drone's height and the time of day. snap jumps straight to the right mix.
 func update(d: float, snap := false) -> void:
 	var target := smoothstep(HIGH[0], HIGH[1], w.player.global_position.y)
 	high = target if snap else move_toward(high, target, d / FADE_TIME)
-	players[0].volume_db = linear_to_db(maxf(0.001, cos(high * PI / 2))) - 9.0
-	players[1].volume_db = linear_to_db(maxf(0.001, sin(high * PI / 2))) - 6.0
+	var nt: float = w.daynight.dark if w.daynight else 0.0
+	night = nt if snap else move_toward(night, nt, d / NIGHT_FADE)
+	var hi := [cos(high * PI / 2), sin(high * PI / 2)]; var nf := [cos(night * PI / 2), sin(night * PI / 2)]
+	for i in 4: players[i].volume_db = linear_to_db(maxf(0.001, hi[i % 2] * nf[i / 2])) + BASE_DB[i]
 
 
 func _stop_all() -> void:

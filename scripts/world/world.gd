@@ -89,10 +89,10 @@ func _ready() -> void:
 	var him := _robot("Walker", "res://assets/models/companion_robot_a.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://assets/models/companion_robot_b.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
-	music.update(0.0, true)
 	set_graphics(options.gfx_opts())
 	gameover = _add(GameOver.new(), "GameOver")
 	save.apply(data)
+	music.update(0.0, true)  # after the save sets the height and time of day
 	base.setup()
 	piles.setup(data)
 	title.boot()
