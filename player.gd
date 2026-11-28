@@ -57,6 +57,17 @@ var collect_id := -1
 var collect_btn: Control
 var craft_btn: Control
 var cl2: Label
+var held_btn := {}  # touch index -> button it pressed
+# touch buttons squash and brighten with a short buzz when pressed, and spring back on release
+func _fx(b: Control, down: bool):
+	var tw := b.create_tween().set_parallel()
+	tw.tween_property(b, "scale", Vector2.ONE * (0.86 if down else 1.0), 0.07 if down else 0.25).set_trans(Tween.TRANS_QUAD if down else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "modulate", Color(1.5, 1.5, 1.5) if down else Color.WHITE, 0.07 if down else 0.25)
+	if down: get_parent().menu._buzz()
+func _relabel(l: Label, t: String):  # pop the label when its name changes
+	if l.text == t: return
+	l.text = t; l.pivot_offset = l.size / 2; l.scale = Vector2.ONE * 1.35
+	l.create_tween().tween_property(l, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 var fire_lbl: Label
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
@@ -124,6 +135,7 @@ func _circle(r: float, c: Color) -> Control:
 var look_yaw := 0.0
 var look_pitch := 0.0
 func _release(i: int):
+	if held_btn.has(i): _fx(held_btn[i], false); held_btn.erase(i)
 	if i == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
 	if i == look_id: look_id = -1
 	if i == fire_id: fire_id = -1; firing = false
@@ -141,6 +153,9 @@ func _unhandled_input(e):
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
 			_release(e.index)
+			for b in [craft_btn, collect_btn, up_btn, down_btn]:
+				if _hit(b, e.position): _fx(b, true); held_btn[e.index] = b
+			if not held_btn.has(e.index) and _on_fire_btn(e.position): _fx(fire_btn, true); held_btn[e.index] = fire_btn
 			if _hit(craft_btn, e.position): cr.toggle(); return
 			if get_parent().qbar.tap(e.position): return
 			if cr.placing != "" and _on_fire_btn(e.position): cr.rotate_piece(); return
@@ -186,8 +201,8 @@ func _unhandled_input(e):
 func _physics_process(d):
 	if cl2:
 		var w = get_parent(); var placing: bool = w.craft.placing != ""
-		cl2.text = "PLACE" if placing else ("USE" if w.qbar.held() == "battery" else "COLLECT")
-		fire_lbl.text = "ROTATE" if placing else "FIRE"
+		_relabel(cl2, "PLACE" if placing else ("USE" if w.qbar.held() == "battery" else "COLLECT"))
+		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, min(1.0, 20 * d))
 	pivot.rotation.x = lerp(pivot.rotation.x, look_pitch, min(1.0, 20 * d))
 	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))
