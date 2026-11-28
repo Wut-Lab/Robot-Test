@@ -15,15 +15,27 @@ var help_lbl: Label
 var opt_root: Control
 var opt_tabs := []
 var opt_pages := []
-var vol_lbls := []  # All Sounds, Music, Effects
+var vol_lbls := []; var vol_sl := []  # All Sounds, Music, Effects
 var mute_btn: Button
 var gfx_btns := []
 var gfx_lbl: Label
 const SETTINGS := "user://settings.json"
-var settings := {"volume": 80.0, "music": 80.0, "sfx": 80.0, "mute": false, "gfx": 0}  # graphics start on Low
+var settings := {"volume": 80.0, "music": 80.0, "sfx": 80.0, "mute": false, "gfx": 0,  # graphics start on Low; 3 = Custom
+	"custom": {"shadow": 2, "grass": 60, "aa": 0, "dust": 1}}
+var saved := {}  # what is on disk; Back throws away anything not saved
+const SOUND_KEYS := ["volume", "music", "sfx", "mute"]
+const GFX_KEYS := ["gfx", "custom"]
 const GFX_INFO := ["Low: no shadows, light grass, no dust. Best for phones and older computers.",
 	"Medium: shadows nearby, more grass and flowers, floating dust.",
-	"High: long soft shadows, full grass and flowers, smoother edges (anti-aliasing)."]
+	"High: long soft shadows, full grass and flowers, smoother edges (anti-aliasing).",
+	"Custom: set each option yourself with the sliders below."]
+const PRESETS := [{"shadow": 0, "grass": 30, "aa": 0, "dust": 0}, {"shadow": 2, "grass": 60, "aa": 0, "dust": 1},
+	{"shadow": 3, "grass": 100, "aa": 1, "dust": 1}]
+# slider key, name, min, max, step, value names (empty = show %)
+const GFX_SLIDERS := [["shadow", "Shadows", 0, 3, 1, ["Off", "Low", "Medium", "High"]], ["grass", "Grass", 10, 100, 10, []],
+	["aa", "Smooth edges", 0, 2, 1, ["Off", "2x", "4x"]], ["dust", "Dust", 0, 1, 1, ["Off", "On"]]]
+var gfx_sl := []; var gfx_sl_lbls := []
+var save_btns := []  # [sound, graphics]
 var title_root: Control
 var title_help: PanelContainer
 var slots_pan: PanelContainer
@@ -237,14 +249,19 @@ func open():
 
 func close():
 	if root.visible: w.sfx("close", null, -10)
-	root.hide(); opt_root.hide(); w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
+	root.hide(); if opt_root.visible: close_options()
+	w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
 	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # ---- Options: Sound and Graphics tabs, shared by the main menu and the pause menu ----
 func _options_ui(cl: CanvasLayer):
 	if FileAccess.file_exists(SETTINGS):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS))
-		if d is Dictionary: settings.merge(d, true)
+		if d is Dictionary:
+			var cu: Dictionary = settings.custom.duplicate(); if d.get("custom") is Dictionary: cu.merge(d.custom, true)
+			settings.merge(d, true); settings.custom = cu; settings.gfx = int(settings.gfx)
+			for k in cu: cu[k] = int(cu[k])
+	saved = settings.duplicate(true)
 	opt_root = Control.new(); opt_root.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(opt_root)
 	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.35); dim.set_anchors_preset(Control.PRESET_FULL_RECT); opt_root.add_child(dim)
 	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); opt_root.add_child(cc)
@@ -259,27 +276,52 @@ func _options_ui(cl: CanvasLayer):
 	for k in ["volume", "music", "sfx"]:  # one row each: name and % on the left, slider on the right
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); sp.add_child(row)
 		var lb := Label.new(); lb.add_theme_font_size_override("font_size", 18); lb.custom_minimum_size.x = 170; row.add_child(lb); vol_lbls.append(lb)
-		var sl := HSlider.new(); sl.min_value = 0; sl.max_value = 100; sl.step = 5; sl.value = settings[k]; sl.custom_minimum_size = Vector2(300, 32)
-		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sl.add_theme_stylebox_override("slider", _style(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.15), 6, 4))
-		sl.add_theme_stylebox_override("grabber_area", _style(Color(0.85, 0.5, 0.2, 0.8), Color(0.85, 0.5, 0.2), 6, 4))
-		sl.add_theme_stylebox_override("grabber_area_highlight", _style(Color(1, 0.6, 0.25, 0.9), Color(1, 0.7, 0.3), 6, 4))
+		var sl := _slider(0, 100, 5); sl.value = settings[k]
 		sl.value_changed.connect(func(x): settings[k] = x; _apply_sound(); if k != "music": click.play())
-		sl.drag_ended.connect(func(_c): _save_settings())
-		row.add_child(sl)
-	mute_btn = _button("", sp, Vector2(220, 50)); mute_btn.pressed.connect(func(): settings.mute = not settings.mute; _apply_sound(); _save_settings())
+		row.add_child(sl); vol_sl.append(sl)
+	mute_btn = _button("", sp, Vector2(220, 50)); mute_btn.pressed.connect(func(): settings.mute = not settings.mute; _apply_sound())
+	_save_row(sp, SOUND_KEYS)
 	# graphics page
 	var gp := VBoxContainer.new(); gp.add_theme_constant_override("separation", 14); v.add_child(gp); opt_pages.append(gp)
 	var gl := Label.new(); gl.text = "Graphics quality"; gl.add_theme_font_size_override("font_size", 18); gp.add_child(gl)
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", 10); gp.add_child(gh)
-	for i in 3:
-		var b := _button(["Low", "Medium", "High"][i], gh, Vector2(150, 50)); b.pressed.connect(func(): settings.gfx = i; _apply_gfx(); _save_settings()); gfx_btns.append(b)
+	for i in 4:
+		var b := _button(["Low", "Medium", "High", "Custom"][i], gh, Vector2(118, 50)); b.pressed.connect(func(): settings.gfx = i; _apply_gfx()); gfx_btns.append(b)
 	gfx_lbl = Label.new(); gfx_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; gfx_lbl.custom_minimum_size.x = 480; gfx_lbl.modulate.a = 0.8; gp.add_child(gfx_lbl)
+	for o in GFX_SLIDERS:
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); gp.add_child(row)
+		var lb := Label.new(); lb.add_theme_font_size_override("font_size", 18); lb.custom_minimum_size.x = 210; row.add_child(lb); gfx_sl_lbls.append(lb)
+		var sl := _slider(o[2], o[3], o[4]); row.add_child(sl); gfx_sl.append(sl)
+		sl.value_changed.connect(func(x): settings.custom[o[0]] = int(x); _apply_gfx(); click.play())
+	_save_row(gp, GFX_KEYS)
 	var sp2 := Control.new(); sp2.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(sp2)
-	var back := _button("Back", v, Vector2(200, 50)); back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; back.pressed.connect(func(): opt_root.hide())
+	var back := _button("Back", v, Vector2(200, 50)); back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; back.pressed.connect(close_options)
 	opt_root.hide(); _opt_tab(0); _apply_sound(); _apply_gfx()
 
 func open_options(): opt_root.show(); _opt_tab(0)
+func close_options():  # unsaved changes go back to the last saved settings
+	settings = saved.duplicate(true); _apply_sound(); _apply_gfx(); opt_root.hide()
+
+func _slider(lo: float, hi: float, st: float) -> HSlider:
+	var sl := HSlider.new(); sl.min_value = lo; sl.max_value = hi; sl.step = st; sl.custom_minimum_size = Vector2(260, 32)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.add_theme_stylebox_override("slider", _style(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.15), 6, 4))
+	sl.add_theme_stylebox_override("grabber_area", _style(Color(0.85, 0.5, 0.2, 0.8), Color(0.85, 0.5, 0.2), 6, 4))
+	sl.add_theme_stylebox_override("grabber_area_highlight", _style(Color(1, 0.6, 0.25, 0.9), Color(1, 0.7, 0.3), 6, 4))
+	return sl
+# a Save button under a page; it lights up while that page has unsaved changes
+func _save_row(p: Control, keys: Array):
+	var b := _button("Saved", p, Vector2(200, 50)); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; save_btns.append([b, keys])
+	b.pressed.connect(func():
+		for k in keys: saved[k] = settings[k].duplicate(true) if settings[k] is Dictionary else settings[k]
+		_save_settings(); _dirty())
+func _dirty():
+	for e in save_btns:
+		var ch := false
+		for k in e[1]: ch = ch or settings[k] != saved[k]
+		e[0].disabled = not ch; e[0].text = "Save changes" if ch else "Saved"
+		e[0].modulate = Color(1.3, 1.15, 0.85) if ch else Color(1, 1, 1, 0.5)
+func gfx_opts() -> Dictionary: return settings.custom if settings.gfx == 3 else PRESETS[settings.gfx]
 
 func _opt_tab(i: int):
 	for k in opt_pages.size():
@@ -300,16 +342,23 @@ func _apply_sound():
 		AudioServer.set_bus_volume_db(i, linear_to_db(settings[k] / 100.0))
 		vol_lbls[i].text = "%s  %d%%" % [["All Sounds", "Music", "Effects"][i], settings[k]]
 	mute_btn.text = "Sound: Off" if settings.mute else "Sound: On"
+	for i in vol_sl.size(): vol_sl[i].set_value_no_signal(settings[SOUND_KEYS[i]])
+	_dirty()
 
 func _apply_gfx():
-	var g: int = settings.gfx
-	for i in 3: gfx_btns[i].modulate = Color(1.3, 1.15, 0.85) if i == g else Color(1, 1, 1, 0.7)
+	var g: int = settings.gfx; var c := gfx_opts()
+	for i in 4: gfx_btns[i].modulate = Color(1.3, 1.15, 0.85) if i == g else Color(1, 1, 1, 0.7)
 	gfx_lbl.text = GFX_INFO[g]
-	w.set_graphics(g)
+	for i in GFX_SLIDERS.size():  # sliders follow the preset and gray out unless Custom is picked
+		var o: Array = GFX_SLIDERS[i]; var v: int = c[o[0]]
+		gfx_sl[i].set_value_no_signal(v); gfx_sl[i].editable = g == 3
+		gfx_sl[i].modulate.a = 1.0 if g == 3 else 0.35; gfx_sl_lbls[i].modulate.a = 1.0 if g == 3 else 0.5
+		gfx_sl_lbls[i].text = "%s  %s" % [o[1], o[5][v] if o[5] else "%d%%" % v]
+	w.set_graphics(c); _dirty()
 
 func _save_settings():
 	var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify(settings)); f.close()
+	if f: f.store_string(JSON.stringify(saved)); f.close()
 
 func _select(id: String, recipe: bool):
 	sel = id; sel_recipe = recipe; refresh()
