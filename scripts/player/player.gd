@@ -116,7 +116,7 @@ func damage(n: float) -> void:
 func _physics_process(d: float) -> void:
 	shield = maxf(0.0, shield - d)
 	if collect_lbl:
-		touch_layer.visible = w.state == "playing" or w.state == "menu"
+		touch_layer.visible = w.state == "playing"
 		var placing: bool = w.craft.placing != ""
 		_relabel(collect_lbl, "PLACE" if placing else ("USE" if w.qbar.held() in Inventory.USABLE else "COLLECT"))
 		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")

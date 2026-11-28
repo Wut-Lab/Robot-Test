@@ -15,14 +15,34 @@ static func peek(i: int) -> Dictionary:
 	return d if d is Dictionary else {}
 static func erase(i: int): DirAccess.remove_absolute(path(i))
 
-# one line for the slot list on the title screen
+## Two lines for the save list: what is in the slot, then when it was saved.
 static func summary(i: int) -> String:
 	var d := peek(i)
-	if d.is_empty(): return "Slot %d   •   Empty: start a new world" % (i + 1)
+	if d.is_empty(): return "Slot %d   -   empty\nStart a new world here" % (i + 1)
+	return "Slot %d   -   %d min played, %d built\nSaved %s" % [i + 1, int(d.time / 60), d.built.size(), when(d)]
+
+
+## "Nov 28, 14:03" in local time.
+static func when(d: Dictionary) -> String:
 	var tz: int = Time.get_time_zone_from_system().bias * 60
-	var dt := Time.get_datetime_dict_from_unix_time(int(d.saved) + tz)
+	var dt := Time.get_datetime_dict_from_unix_time(int(d.get("saved", 0)) + tz)
 	var mon: String = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][dt.month - 1]
-	return "Slot %d   •   %d min played   •   %d built   •   %s %d, %02d:%02d" % [i + 1, int(d.time / 60), d.built.size(), mon, dt.day, dt.hour, dt.minute]
+	return "%s %d, %02d:%02d" % [mon, dt.day, dt.hour, dt.minute]
+
+
+## The most recently saved slot, or -1 if there are no saves.
+static func latest() -> int:
+	var best := -1; var at := -1.0
+	for i in SLOTS:
+		var d := peek(i)
+		if not d.is_empty() and float(d.get("saved", 0)) > at: best = i; at = float(d.get("saved", 0))
+	return best
+
+
+static func first_empty() -> int:
+	for i in SLOTS:
+		if peek(i).is_empty(): return i
+	return -1
 
 func write(quiet := true):
 	if slot < 0: return

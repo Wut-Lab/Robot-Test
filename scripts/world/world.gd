@@ -6,6 +6,7 @@ extends Node3D
 ## state: "start" (title screen or click-to-continue), "playing", "menu" (paused), "over" (Game Over).
 
 const CAP := 58.0         # highest the drone may fly
+const TOUCH_UI_SCALE := 1.3
 const EDGE := 108.0       # how far from the centre the drone may fly
 const OBSTACLE_LAYER := 4 # physics layer 3: solid things walking enemies steer around
 const TREES := 150
@@ -47,6 +48,7 @@ var qbar: QuickBar
 var save: SaveSystem
 var gameover: GameOver
 var daynight: DayNight
+var howto: HowToPlay
 @onready var player: Player = $Player
 
 
@@ -55,6 +57,7 @@ func _enter_tree() -> void: OptionsMenu.ensure_buses()  # Music and Effects buse
 
 func _ready() -> void:
 	randomize()
+	if touch: get_window().content_scale_factor = TOUCH_UI_SCALE  # bigger text and buttons for fingers on small screens
 	save = _add(SaveSystem.new(), "Save")
 	var data := SaveSystem.peek(SaveSystem.slot)
 	seeds = data.get("seeds", [randi(), randi(), randi(), randi()])
@@ -79,6 +82,7 @@ func _ready() -> void:
 	# menus draw on the HUD's canvas, in this order; the hit flash and crosshair go on top
 	menu = _add(PauseMenu.new(), "Menu"); menu.build(hud)
 	title = _add(TitleScreen.new(), "Title"); title.build(hud)
+	howto = _add(HowToPlay.new(), "HowTo"); howto.build(hud)
 	options = _add(OptionsMenu.new(), "Options"); options.build(hud)
 	qbar = _add(QuickBar.new(), "QBar"); qbar.build(hud)
 	hud.add_overlays()

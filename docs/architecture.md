@@ -13,7 +13,7 @@ Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") write
 | `scripts/combat/` | `Combat` (spawns shots, resolves hits) and `Projectile`. |
 | `scripts/building/` | `Crafting` (recipes, kit, placing pieces) and `DefenseTurret`. |
 | `scripts/systems/` | `Inventory`, `Loot` (pickups and the lost-cargo crate), `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects), `DayNight` (sun, sky, stars, night lamps; nights spawn more enemies). |
-| `scripts/ui/` | `Hud`, `PauseMenu`, `TitleScreen`, `OptionsMenu`, `QuickBar`, `GameOver`, `UiKit` (shared styling), `ItemIcon`. |
+| `scripts/ui/` | `Hud`, `PauseMenu`, `TitleScreen` (Continue / New Game / Load Game), `HowToPlay` (shared help screen), `OptionsMenu` (auto-saves), `QuickBar`, `GameOver`, `UiKit` (shared styling), `ItemIcon`. |
 | `assets/models/` | Polyforge Studio `.glb` models. |
 | `assets/audio/` | Music and the day ambience (`.ogg`), sound effects (`.wav`; `Fx.sfx` plays one, `Fx.loop` attaches a looping one to a node). |
 | `assets/shaders/` | `wind.gdshader` (trees and grass sway). |

@@ -45,11 +45,12 @@ static func screen(parent: Node, dim_alpha: float) -> Array:
 	return [root, cc]
 
 
-## The controls summary shown in How to Play.
-static func controls_text(touch: bool) -> String:
-	if touch:
-		return "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\nSCAN: scan pulse\nArrow buttons: fly up / down\nTap a quick bar slot, then COLLECT uses or places it"
-	return "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar (right click uses / places)\nB: use a battery     H: use a repair kit\nF: scan pulse     R: rotate a piece\nSpace / Shift: fly up / down"
+## Makes a button stand out as the main thing to press on its screen (or back to normal with on = false).
+static func primary(b: Button, on := true) -> void:
+	var c := Color(0.95, 0.6, 0.2) if on else ACCENT
+	b.add_theme_stylebox_override("normal", style(Color(c, 0.55 if on else 0.25), Color(1, 0.8, 0.45) if on else Color(ACCENT, 0.7), 10, 8))
+	b.add_theme_stylebox_override("hover", style(Color(c, 0.75 if on else 0.45), Color(1, 0.85, 0.55), 10, 8))
+	b.add_theme_font_size_override("font_size", 22 if on else 20)
 
 
 func button(t: String, p: Control, sz := Vector2(220, 52)) -> Button:

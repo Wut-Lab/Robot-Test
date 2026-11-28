@@ -68,7 +68,7 @@ func tap(pos: Vector2) -> bool:
 	return false
 
 func _process(_d):
-	box.visible = w.state == "playing" or w.state == "menu"
+	box.visible = w.state == "playing" or (w.state == "menu" and not w.touch)  # on phones the bag covers the top of the screen
 	var id := held()
 	# put the item away when it runs out, or when its placement was cancelled
 	if id != "" and (w.inventory.count(id) <= 0 or (Crafting.RECIPES[id].has("scene") and w.craft.placing != id)): _set_sel(-1)

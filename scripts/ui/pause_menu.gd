@@ -1,7 +1,8 @@
 class_name PauseMenu
 extends Node
 ## Pause menu that doubles as the inventory: inventory and crafting on the left, pause buttons on the
-## right. Also handles the gameplay hotkeys (Tab/I/C menu, B battery, H repair, F scan).
+## right. Every slot names itself on hover (PC) and in the detail strip when picked (both).
+## Also handles the gameplay hotkeys (Tab/I/C menu, B battery, H repair, F scan).
 
 var root: Control
 var grid: GridContainer      # inventory slots
@@ -13,7 +14,7 @@ var desc_lbl: Label
 var cost_box: HBoxContainer
 var act_btn: Button
 var qb_btn: Button
-var help_lbl: Label
+var save_btn: Button
 var sel := ""                # selected item or recipe id
 var sel_recipe := false
 
@@ -51,14 +52,15 @@ func build(parent: CanvasLayer) -> void:
 	var right := PanelContainer.new(); right.add_theme_stylebox_override("panel", UiKit.panel_style()); row.add_child(right)
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 12); rv.custom_minimum_size.x = 220; right.add_child(rv)
 	UiKit.title("PAUSED", rv, 28).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ui.button("Resume", rv).pressed.connect(close)
+	if not w.touch:
+		var hint := Label.new(); hint.text = "Tab to resume"; hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.add_theme_font_size_override("font_size", 14); hint.modulate.a = 0.6; rv.add_child(hint)
+	UiKit.primary(ui.button("Resume", rv)); rv.get_child(-1).pressed.connect(close)
+	save_btn = ui.button("Save Game", rv); save_btn.pressed.connect(_save)
 	ui.button("Options", rv).pressed.connect(func(): w.options.open())
-	ui.button("How to Play", rv).pressed.connect(func(): help_lbl.visible = not help_lbl.visible)
-	ui.button("Save Game", rv).pressed.connect(func(): w.save.write(false))
-	ui.button("Main Menu", rv).pressed.connect(func(): w.save.write(); SaveSystem.slot = -1; get_tree().reload_current_scene())
-	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
-	help_lbl.text = UiKit.controls_text(w.touch) + "\nLand on the pad to recharge, repair and store resources."
+	ui.button("How to Play", rv).pressed.connect(func(): w.howto.open())
+	var q := ui.button("Save & Quit to Title", rv); q.add_theme_font_size_override("font_size", 17)
+	q.pressed.connect(func(): w.save.write(); SaveSystem.slot = -1; get_tree().reload_current_scene())
 	root.hide()
 
 
@@ -80,8 +82,15 @@ func close() -> void:
 	if root.visible: w.fx.sfx("close", null, -10)
 	root.hide()
 	if w.options.is_open(): w.options.close()
+	if w.howto.is_open(): w.howto.close()
 	w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
 	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Saves, and says so on the button for a moment.
+func _save() -> void:
+	w.save.write(); save_btn.text = "Saved!"; save_btn.disabled = true
+	get_tree().create_timer(1.2).timeout.connect(func(): save_btn.text = "Save Game"; save_btn.disabled = false)
 
 
 func _select(id: String, recipe: bool) -> void:
@@ -108,9 +117,10 @@ func refresh() -> void:
 		for c in b.pressed.get_connections(): b.pressed.disconnect(c.callable)
 		if i < slots.size():
 			ic.id = slots[i][0]; b.get_node("N").text = str(slots[i][1]); b.pressed.connect(_select.bind(slots[i][0], false))
+			b.tooltip_text = "%s  x%d" % [Crafting.RECIPES[slots[i][0]].name if Crafting.RECIPES.has(slots[i][0]) else inv.label(slots[i][0]), slots[i][1]]
 			b.modulate = Color(1.25, 1.15, 0.9) if slots[i][0] == sel and not sel_recipe else Color.WHITE
 		else:
-			ic.id = ""; b.get_node("N").text = ""; b.modulate = Color.WHITE
+			ic.id = ""; b.get_node("N").text = ""; b.modulate = Color.WHITE; b.tooltip_text = ""
 		ic.queue_redraw()
 	cap_lbl.text = "Carrying %d / %d slots" % [slots.size(), Inventory.SLOTS]
 	var parts := []
@@ -121,10 +131,14 @@ func refresh() -> void:
 		var id: String = b.get_meta("id")
 		b.modulate = Color(1.25, 1.15, 0.9) if id == sel and sel_recipe else (Color.WHITE if cr.affordable(id) else Color(1, 1, 1, 0.45))
 		b.get_node("N").text = ""
+		var r0: Dictionary = Crafting.RECIPES[id]; var costs := []
+		for k in r0.cost: costs.append("%s %d" % [k.capitalize(), r0.cost[k]])
+		b.tooltip_text = "%s\n%s%s" % [r0.name, ", ".join(costs), "" if cr.affordable(id) else "  (not enough)"]
 		b.get_node("I").queue_redraw()
 	for c in cost_box.get_children(): c.queue_free()
 	if sel == "" or (not sel_recipe and inv.count(sel) <= 0):
-		sel = ""; name_lbl.text = "Select an item or a recipe"; desc_lbl.text = "Crafting uses resources stored at base first, then what you carry."
+		sel = ""; name_lbl.text = ("Tap" if w.touch else "Click") + " an item or a recipe to see what it does"
+		desc_lbl.text = "Bright recipes can be crafted now. Crafting uses what is stored at base first, then what you carry."
 		act_btn.hide(); qb_btn.hide(); return
 	var r: Dictionary = Crafting.RECIPES.get(sel, {})
 	name_lbl.text = r.get("name", inv.label(sel)) + ("" if sel_recipe else "  x%d" % inv.count(sel))
@@ -149,7 +163,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.keycode in [KEY_TAB, KEY_I, KEY_C] and (playing or w.state == "menu"):
 		if w.craft.placing != "": w.craft.cancel()
 		toggle(); get_viewport().set_input_as_handled()
-	elif e.keycode == KEY_ESCAPE and w.state == "menu" and not OS.has_feature("web"):
+	elif e.keycode == KEY_ESCAPE and w.state == "menu" and not OS.has_feature("web") and not w.options.is_open() and not w.howto.is_open():
 		close(); get_viewport().set_input_as_handled()
 	elif e.keycode == KEY_B and playing: w.inventory.use_battery()
 	elif e.keycode == KEY_H and playing: w.inventory.use_repair()

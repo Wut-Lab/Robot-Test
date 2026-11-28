@@ -23,7 +23,7 @@ func _initialize() -> void:
 func wait(sec: float) -> void: await create_timer(sec).timeout
 
 
-func center(c: Control) -> Vector2: return c.get_global_rect().get_center()
+func center(c: Control) -> Vector2: return root.get_final_transform() * c.get_global_rect().get_center()  # canvas -> window (touch UI is scaled)
 
 
 func touch(i: int, pos: Vector2, down: bool) -> void:
@@ -66,7 +66,7 @@ func _run() -> void:
 
 	# left thumb: the stick appears where you touch and moves the drone
 	var start := p.global_position
-	var s0 := Vector2(vs.x * 0.2, vs.y * 0.7)
+	var s0 := root.get_final_transform() * Vector2(vs.x * 0.2, vs.y * 0.7)  # canvas -> window
 	touch(0, s0, true); await process_frame
 	ok("stick appears under the thumb", p.stick_base.visible and p.stick_id == 0)
 	await drag(0, s0, s0 + Vector2(0, -60))
@@ -78,7 +78,7 @@ func _run() -> void:
 
 	# right thumb: drag to aim
 	var yaw0 := p.look_yaw; var pitch0 := p.look_pitch
-	var a0 := Vector2(vs.x * 0.6, vs.y * 0.4)
+	var a0 := root.get_final_transform() * Vector2(vs.x * 0.6, vs.y * 0.4)  # canvas -> window
 	touch(1, a0, true); await drag(1, a0, a0 + Vector2(-120, 40)); touch(1, a0 + Vector2(-120, 40), false); await wait(0.1)
 	ok("right-side drag turns the camera", absf(p.look_yaw - yaw0) > 0.1 and absf(p.look_pitch - pitch0) > 0.02, "yaw %.2f pitch %.2f" % [p.look_yaw - yaw0, p.look_pitch - pitch0])
 

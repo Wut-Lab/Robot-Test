@@ -31,6 +31,11 @@ func _process(_d):
 		0:  # title screen
 			if el() < 300: return false
 			ok("title shown", w.title.root.visible and w.state == "start")
+			ok("title offers Continue only when there is a save", w.title.cont_btn.visible == (Save.latest() >= 0) and w.title.new_btn.visible)
+			w.howto.open(); ok("How to Play opens as its own screen", w.howto.is_open())
+			w.howto.close(); ok("How to Play closes", not w.howto.is_open())
+			w.title.show_slots(""); ok("Load Game replaces the main panel", w.title.slots_pan.visible and not w.title.main_pan.visible)
+			w.title.show_main(); ok("Back returns to the main panel", w.title.main_pan.visible and not w.title.slots_pan.visible)
 			w.title.slots_pan.show(); w.title.refresh_slots()
 			ok("slot list", w.title.slot_rows.size() == 5, w.title.slot_rows[4][0].text)
 			load_world(4); next()
@@ -135,8 +140,9 @@ func _process(_d):
 			w.menu.open(); ok("pause menu", w.state == "menu" and w.menu.is_open())
 			w.options.open()
 			for g in 4: w.options.gfx_btns[g].pressed.emit(); ok("gfx preset %d applied" % g, w.gfx_cur == w.options.gfx_opts())
-			w.options.gfx_sl[1].value = 40; ok("custom grass slider", w.options.settings.custom.grass == 40)
-			w.options.close(); ok("unsaved options revert", w.options.settings.gfx == w.options.saved.gfx)
+			w.options.gfx_btns[1].pressed.emit(); w.options.gfx_sl[1].value = 40
+			ok("moving a slider switches to Custom", w.options.settings.gfx == 3 and w.options.settings.custom.grass == 40 and w.options.settings.custom.shadow == OptionsMenu.PRESETS[1].shadow)
+			w.options.close(); ok("options saved automatically", w.options.saved.gfx == 3 and w.options.saved.custom.grass == 40 and "\"grass\":40" in FileAccess.get_file_as_string(OptionsMenu.SETTINGS))
 			w.menu.close(); ok("menu closes", w.state == "playing")
 			next()
 		10:  # save / load round trip
