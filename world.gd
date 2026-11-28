@@ -27,6 +27,8 @@ var seeds := []
 var taken := []  # ids of trees and rocks already collected
 var play_time := 0.0
 var scan_t := 0.0
+var clouds: MultiMeshInstance3D
+var dust: CPUParticles3D
 const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
@@ -54,7 +56,10 @@ func _ready():
 			for p in [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]]:
 				var px = (x + p[0]) * R; var pz = (z + p[1]) * R
 				var y = h.call(px, pz)
-				var col := Color(0.3, 0.55, 0.25).lerp(Color(0.6, 0.55, 0.45), clamp(y / 6.0, 0, 1))
+				var col := Color(0.24, 0.46, 0.2).lerp(Color(0.6, 0.55, 0.45), clamp(y / 6.0, 0, 1))
+				var dn: float = n.get_noise_2d(px * 3.1 + 500, pz * 3.1)  # patches of lush grass and dry dirt
+				col = col.lerp(Color(0.22, 0.48, 0.2), smoothstep(0.15, 0.45, dn) * 0.6).lerp(Color(0.55, 0.45, 0.3), smoothstep(-0.25, -0.5, dn) * 0.55)
+				col = col.lightened(n.get_noise_2d(px * 9 - 300, pz * 9) * 0.06)
 				col = col.lerp(Color(0.36, 0.34, 0.33), smoothstep(8.0, 16.0, y))  # rock
 				col = col.lerp(Color(0.95, 0.96, 1.0), smoothstep(30.0, 34.0, y + n.get_noise_2d(px * 4, pz * 4) * 3))  # snow
 				st.set_color(col)
@@ -64,6 +69,8 @@ func _ready():
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
 	Trees.plant(self, h, 150, 70, int(seeds[3]))
+	Detail.scatter(self, h, int(seeds[3]) + 1)
+	clouds = Detail.clouds(self, int(seeds[3]) + 2)
 	_pad()
 	var cl := CanvasLayer.new(); add_child(cl)
 	hud = Label.new(); hud.add_theme_font_size_override("font_size", 24)
@@ -95,6 +102,7 @@ func _ready():
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
 	save.apply(data); menu.boot()
+	dust = Detail.dust(self)
 func _bar(cl: CanvasLayer, y: float, col: Color) -> ProgressBar:
 	var b := ProgressBar.new(); b.show_percentage = false; b.position = Vector2(20, y); b.size = Vector2(230, 28)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -303,6 +311,7 @@ func _process(d):
 		if enemy_t <= 0:
 			enemy_t = 35.0
 			if get_tree().get_nodes_in_group("enemy").size() < 3: spawn_enemy()
+	Detail.drift(clouds, d); dust.global_position = pl.global_position
 	for c in get_tree().get_nodes_in_group("target"):
 		c.rotation.y += d * 0.3
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0

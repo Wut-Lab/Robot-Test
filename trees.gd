@@ -152,7 +152,8 @@ static func _spot(rng, height: Callable, placed: Array, near: bool, maxh: float,
 # so the collector beam can break it down (see world.collect).
 static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, seed: int):
 	var rng := RandomNumberGenerator.new(); rng.seed = seed
-	var mat := StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.roughness = 0.9
+	var mat := Detail._mat(0.18, 9.0)   # trees sway in the wind
+	var rmat := Detail._mat(0.0, 1.0)   # rocks stay put
 	var kinds := [pine(1), pine(2), pine(3), broadleaf(4), broadleaf(5), broadleaf(6), rock(7, false), rock(8, false), rock(9, true), rock(10, true)]
 	var xf := []; var bodies := []
 	for k in kinds: xf.append([]); bodies.append([])
@@ -184,5 +185,5 @@ static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, 
 		mm.mesh = kinds[i]; mm.instance_count = xf[i].size()
 		for j in xf[i].size(): mm.set_instance_transform(j, xf[i][j])
 		for body in bodies[i]: body.set_meta("mm", mm)
-		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = mat
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = rmat if i >= 6 else mat
 		parent.add_child(mmi)
