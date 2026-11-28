@@ -19,6 +19,8 @@ var bat_bar: ProgressBar
 var hull_bar: ProgressBar
 var banner: Label
 var craft: Node
+var menu: Node
+const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
 var enemy_t := 30.0  # first scavenger shows up after 30 s
@@ -67,7 +69,8 @@ func _ready():
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
 	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
-	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); craft.ui(cl)
+	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); 
+	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu); menu.ui(cl)
 	flash = ColorRect.new(); flash.color = Color(1, 0.1, 0.05, 0); flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
 	show_start()
@@ -100,11 +103,31 @@ func _pad():
 	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.3, 0.9, 1); rm.emission_enabled = true; rm.emission = Color(0.2, 0.8, 1); rm.emission_energy_multiplier = 2.0
 	tm.material = rm; ring.mesh = tm; ring.position.y = 0.16; ring.scale.y = 0.3; body.add_child(ring)
 func toast(t: String, secs := 2.5): hud.text = t; toast_t = secs
+func count(id: String) -> int: return inv[id] if inv.has(id) else craft.kit[id]
+func stack(id: String) -> int: return 25 if inv.has(id) else (5 if id == "battery" or id == "turret" else 10)
+func slots() -> Array:  # [[id, n], ...] in inventory order, split into stacks
+	var out := []
+	for id in inv.keys() + craft.kit.keys():
+		var c := count(id)
+		while c > 0: out.append([id, mini(c, stack(id))]); c -= stack(id)
+	return out
+func room(id: String) -> int:  # how many more of id fit in the inventory
+	var s := stack(id)
+	return maxi(0, (s - count(id) % s) % s + (SLOTS - slots().size()) * s)
+func use_battery():
+	var p = $Player
+	if craft.kit.battery <= 0: toast("No battery packs. Craft one: 2 ore + 1 wood", 2.0); return
+	if p.battery >= p.max_battery - 1: toast("Battery already full", 1.5); return
+	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 35.0)
+	sfx("ding", null, -4); float_text(p.global_position + Vector3.UP, "+35 battery", Color(0.3, 0.85, 1)); menu.refresh()
 func add_res(give: Dictionary, pos: Vector3):
-	var parts := []
+	var parts := []; var full := false
 	for k in give:
-		if give[k] <= 0: continue
-		inv[k] += give[k]; parts.append("+%d %s" % [give[k], k])
+		var n: int = mini(give[k], room(k))
+		if n < give[k]: full = true
+		if n <= 0: continue
+		inv[k] += n; parts.append("+%d %s" % [n, k])
+	if full: toast("Inventory full! Store resources at the pad", 2.5)
 	float_text(pos, "  ".join(parts), RES_COL[give.keys()[0]])
 func deposit():
 	var any := false
@@ -121,6 +144,7 @@ func drone_lost():
 func collect(b: Node3D, k: float, at: Vector3):
 	# the beam breaks a tree or rock down; it shrinks and shakes, bits fly to the drone
 	if b.get_meta("prog") >= 1.0: return
+	if b.get_meta("give").keys().all(func(r): return room(r) <= 0): toast("Inventory full! Store resources at the pad", 1.0); return
 	var p: float = b.get_meta("prog") + k / b.get_meta("tough")
 	b.set_meta("prog", p)
 	var mm: MultiMesh = b.get_meta("mm"); var xf: Transform3D = b.get_meta("xf"); var idx: int = b.get_meta("idx")
@@ -216,19 +240,19 @@ func boom(pos: Vector3, s: float):
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
 func show_start():
 	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies. Shoot scavenger drones for scrap.\nLand on the glowing pad to recharge and store what you carry.\n\n"
-	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks   •   CRAFT: build menu\n▲ ▼ fly up / down\n\nTap to start"
-	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect   •   C: craft\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
+	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks   •   BAG: inventory\n▲ ▼ fly up / down\n\nTap to start"
+	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect   •   Tab: inventory\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
 	banner.text = t; banner.show()
 func _unhandled_input(e):
 	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
 	if not press: return
 	if state == "start": state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
-	elif state == "paused": state = "playing"; banner.hide(); $Player.firing = false
 func _process(d):
 	var pl: Node3D = $Player
 	for m in get_tree().get_nodes_in_group("pickup"):
 		m.rotation.y += d * 2.0
 		var dist: float = m.global_position.distance_to(pl.global_position)
+		if room("scrap") <= 0: continue
 		if dist < 1.5:
 			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("ding", null, -8); m.queue_free()
 		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
@@ -241,8 +265,8 @@ func _process(d):
 		c.rotation.y += d * 0.3
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0
 	if state == "playing" and free_t > 0.5:
-		state = "paused"; banner.text = "PAUSED\n\nClick to resume"; banner.show()
-	crosshair.visible = state != "crafting"
+		menu.open()
+	crosshair.visible = state != "menu"; inv_lbl.visible = state != "menu"
 	var p = $Player
 	var bf: float = p.battery / p.max_battery
 	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100
@@ -253,13 +277,13 @@ func _process(d):
 	if toast_t <= 0:
 		hud.text = ""
 		if craft.placing != "":
-			hud.text = "%s %d°: %s" % [craft.RECIPES[craft.placing].name, roundi(rad_to_deg(craft.rot)) % 360, "FIRE place • COLLECT rotate • CRAFT cancel" if touch else "click place • R rotate • right-click cancel"]
+			hud.text = "%s %d°: %s" % [craft.RECIPES[craft.placing].name, roundi(rad_to_deg(craft.rot)) % 360, "FIRE place • COLLECT rotate • BAG cancel" if touch else "click place • R rotate • right-click cancel"]
 		if state == "playing" and bf <= 0: hud.text = "Battery empty! Limp back to the pad"
 		elif state == "playing" and bf < 0.2 and craft.placing == "": hud.text = "Battery low, return to the pad"
 	var t := ""
 	for k in inv: t += "%s %d   (base %d)\n" % [k.capitalize(), inv[k], bank[k]]
 	for id in craft.kit:
-		if craft.kit[id] > 0: t += "%s x%d\n" % [craft.RECIPES[id].name, craft.kit[id]]
+		if craft.kit[id] > 0: t += "%s x%d%s\n" % [craft.RECIPES[id].name, craft.kit[id], "  [B]" if id == "battery" and not touch else ""]
 	inv_lbl.text = t
 func float_text(pos: Vector3, text: String, col := Color(1, 0.9, 0.2)):
 	var l := Label3D.new(); l.text = text; l.font_size = 64; l.outline_size = 12

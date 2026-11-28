@@ -1,0 +1,224 @@
+extends Node
+# Pause menu that doubles as the inventory: inventory + crafting on the left, pause buttons on the right.
+const SLOT := 60
+var root: Control
+var grid: GridContainer
+var cgrid: GridContainer
+var cap_lbl: Label
+var base_lbl: Label
+var name_lbl: Label
+var desc_lbl: Label
+var cost_box: HBoxContainer
+var act_btn: Button
+var help_lbl: Label
+var snd_btn: Button
+var sel := ""        # selected item or recipe id
+var sel_recipe := false
+var click: AudioStreamPlayer
+@onready var w = get_parent()
+
+class Icon extends Control:
+	# simple drawn icons so every item reads at a glance in a slot
+	var id := ""
+	func _draw():
+		var s := size.x; var c := size / 2
+		match id:
+			"wood":
+				draw_rect(Rect2(s * 0.14, s * 0.34, s * 0.62, s * 0.32), Color(0.62, 0.4, 0.2))
+				draw_circle(Vector2(s * 0.76, c.y), s * 0.16, Color(0.9, 0.7, 0.42)); draw_circle(Vector2(s * 0.76, c.y), s * 0.08, Color(0.7, 0.48, 0.25))
+			"stone":
+				draw_colored_polygon(PackedVector2Array([Vector2(0.2, 0.72), Vector2(0.28, 0.38), Vector2(0.5, 0.24), Vector2(0.76, 0.36), Vector2(0.84, 0.72)]) * Transform2D().scaled(Vector2(s, s)), Color(0.72, 0.72, 0.75))
+				draw_colored_polygon(PackedVector2Array([Vector2(0.28, 0.38), Vector2(0.5, 0.24), Vector2(0.6, 0.42), Vector2(0.4, 0.5)]) * Transform2D().scaled(Vector2(s, s)), Color(0.88, 0.88, 0.9))
+			"ore":
+				for p in [[0.38, 0.0, 1.0], [0.62, 0.08, 0.8]]:
+					var x: float = p[0]; var t: float = p[1]; var k: float = p[2]
+					draw_colored_polygon(PackedVector2Array([Vector2(x, 0.2 + t), Vector2(x + 0.13 * k, 0.48), Vector2(x, 0.8), Vector2(x - 0.13 * k, 0.48)]) * Transform2D().scaled(Vector2(s, s)), Color(1, 0.62, 0.15) if t == 0.0 else Color(1, 0.78, 0.35))
+			"scrap":
+				for i in 8: draw_rect(Rect2(c - Vector2(s, s) * 0.06 + Vector2.from_angle(i * TAU / 8) * s * 0.26, Vector2(s, s) * 0.12), Color(0.55, 0.75, 0.9))
+				draw_circle(c, s * 0.24, Color(0.55, 0.75, 0.9)); draw_circle(c, s * 0.1, Color(0.15, 0.2, 0.25))
+			"wall":
+				for i in 4: draw_rect(Rect2(s * (0.18 + i * 0.16), s * 0.22, s * 0.14, s * 0.58), Color(0.72, 0.48, 0.25) if i % 2 == 0 else Color(0.82, 0.58, 0.32))
+			"pillar":
+				draw_rect(Rect2(s * 0.36, s * 0.24, s * 0.28, s * 0.52), Color(0.7, 0.7, 0.72))
+				draw_rect(Rect2(s * 0.28, s * 0.16, s * 0.44, s * 0.1), Color(0.85, 0.85, 0.87)); draw_rect(Rect2(s * 0.28, s * 0.74, s * 0.44, s * 0.1), Color(0.85, 0.85, 0.87))
+			"floor":
+				for i in 3:
+					var y := 0.42 + i * 0.1
+					draw_colored_polygon(PackedVector2Array([Vector2(0.3 - i * 0.05, y), Vector2(0.86 - i * 0.05, y), Vector2(0.8 - i * 0.05, y + 0.09), Vector2(0.24 - i * 0.05, y + 0.09)]) * Transform2D().scaled(Vector2(s, s)), Color(0.72, 0.48, 0.25) if i % 2 == 0 else Color(0.82, 0.58, 0.32))
+			"roof":
+				draw_colored_polygon(PackedVector2Array([Vector2(0.12, 0.7), Vector2(0.5, 0.24), Vector2(0.88, 0.7)]) * Transform2D().scaled(Vector2(s, s)), Color(0.7, 0.42, 0.22))
+				draw_rect(Rect2(s * 0.24, s * 0.7, s * 0.52, s * 0.1), Color(0.5, 0.32, 0.18))
+			"turret":
+				draw_rect(Rect2(s * 0.26, s * 0.62, s * 0.48, s * 0.2), Color(0.5, 0.52, 0.55))
+				draw_rect(Rect2(s * 0.5, s * 0.36, s * 0.36, s * 0.1), Color(0.3, 0.32, 0.35))
+				draw_circle(Vector2(s * 0.5, s * 0.46), s * 0.18, Color(0.95, 0.75, 0.2))
+			"battery":
+				draw_rect(Rect2(s * 0.3, s * 0.22, s * 0.4, s * 0.62), Color(0.2, 0.24, 0.28)); draw_rect(Rect2(s * 0.42, s * 0.14, s * 0.16, s * 0.09), Color(0.6, 0.65, 0.7))
+				draw_rect(Rect2(s * 0.35, s * 0.46, s * 0.3, s * 0.33), Color(0.3, 0.85, 1.0))
+				draw_colored_polygon(PackedVector2Array([Vector2(0.54, 0.28), Vector2(0.4, 0.54), Vector2(0.5, 0.54), Vector2(0.45, 0.74), Vector2(0.6, 0.46), Vector2(0.5, 0.46)]) * Transform2D().scaled(Vector2(s, s)), Color(1, 0.95, 0.4))
+
+func _ready():
+	# a short soft "tick" made in code, so there is no extra file to load
+	var wav := AudioStreamWAV.new(); wav.mix_rate = 22050; wav.format = AudioStreamWAV.FORMAT_16_BITS
+	var data := PackedByteArray(); var n := 900
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / 22050.0
+		var v := sin(TAU * lerpf(1100.0, 650.0, float(i) / n) * t) * exp(-t * 90.0) * 0.5
+		data.encode_s16(i * 2, int(v * 32767))
+	wav.data = data
+	click = AudioStreamPlayer.new(); click.stream = wav; click.volume_db = -8; add_child(click)
+
+func _style(col: Color, border: Color, r := 12, pad := 16) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new(); b.bg_color = col; b.border_color = border; b.set_border_width_all(2)
+	b.set_corner_radius_all(r); b.set_content_margin_all(pad); return b
+
+func _title(t: String, p: Control, sz := 22) -> Label:
+	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", sz); l.add_theme_color_override("font_color", Color(1, 0.82, 0.55)); p.add_child(l); return l
+
+func ui(cl: CanvasLayer):
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(root)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.45); dim.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(dim)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(cc)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 18); cc.add_child(row)
+	# left: inventory and crafting
+	var left := PanelContainer.new(); left.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2))); row.add_child(left)
+	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 8); left.add_child(lv)
+	var ih := HBoxContainer.new(); lv.add_child(ih); _title("INVENTORY", ih)
+	cap_lbl = Label.new(); cap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; cap_lbl.modulate.a = 0.75; ih.add_child(cap_lbl)
+	grid = GridContainer.new(); grid.columns = 8; grid.add_theme_constant_override("h_separation", 6); grid.add_theme_constant_override("v_separation", 6); lv.add_child(grid)
+	for i in w.SLOTS: grid.add_child(_slot())
+	base_lbl = Label.new(); base_lbl.add_theme_font_size_override("font_size", 15); base_lbl.modulate.a = 0.8; lv.add_child(base_lbl)
+	_title("CRAFTING", lv)
+	cgrid = GridContainer.new(); cgrid.columns = 8; cgrid.add_theme_constant_override("h_separation", 6); lv.add_child(cgrid)
+	for id in w.craft.RECIPES:
+		var s := _slot(); cgrid.add_child(s); s.get_node("I").id = id; s.set_meta("id", id); s.pressed.connect(_select.bind(id, true))
+	# detail strip for whatever is selected
+	var det := PanelContainer.new(); det.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.1), 10, 12)); det.custom_minimum_size.y = 108; lv.add_child(det)
+	var dh := HBoxContainer.new(); dh.add_theme_constant_override("separation", 14); det.add_child(dh)
+	var dv := VBoxContainer.new(); dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; dh.add_child(dv)
+	name_lbl = Label.new(); name_lbl.add_theme_font_size_override("font_size", 20); dv.add_child(name_lbl)
+	desc_lbl = Label.new(); desc_lbl.add_theme_font_size_override("font_size", 15); desc_lbl.modulate.a = 0.75; desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; desc_lbl.custom_minimum_size.x = 340; dv.add_child(desc_lbl)
+	cost_box = HBoxContainer.new(); cost_box.add_theme_constant_override("separation", 10); dv.add_child(cost_box)
+	act_btn = _button("Craft", dh, Vector2(130, 52)); act_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER; act_btn.pressed.connect(_act)
+	# right: pause buttons
+	var right := PanelContainer.new(); right.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2))); row.add_child(right)
+	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 12); rv.custom_minimum_size.x = 220; right.add_child(rv)
+	var pt := _title("PAUSED", rv, 28); pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button("Resume", rv).pressed.connect(close)
+	snd_btn = _button("Sound: On", rv); snd_btn.pressed.connect(_sound)
+	_button("How to Play", rv).pressed.connect(func(): help_lbl.visible = not help_lbl.visible)
+	_button("Restart", rv).pressed.connect(func(): get_tree().paused = false; get_tree().reload_current_scene())
+	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
+	help_lbl.text = "Tap BAG for this menu. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nRight click: collect\nB: use a battery\nLand on the pad to recharge and store resources."
+	root.hide()
+
+func _slot() -> Button:
+	var b := Button.new(); b.custom_minimum_size = Vector2(SLOT, SLOT); b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.12), 8, 0))
+	b.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.08), Color(1, 0.8, 0.5, 0.6), 8, 0))
+	b.add_theme_stylebox_override("pressed", _style(Color(1, 1, 1, 0.12), Color(1, 0.8, 0.5, 0.9), 8, 0))
+	b.add_theme_stylebox_override("disabled", _style(Color(0, 0, 0, 0.25), Color(1, 1, 1, 0.06), 8, 0))
+	var ic := Icon.new(); ic.name = "I"; ic.size = Vector2(SLOT, SLOT); ic.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(ic)
+	var n := Label.new(); n.name = "N"; n.add_theme_font_size_override("font_size", 15); n.add_theme_color_override("font_outline_color", Color.BLACK)
+	n.add_theme_constant_override("outline_size", 5); n.position = Vector2(4, SLOT - 22); n.size = Vector2(SLOT - 8, 20); n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; b.add_child(n)
+	_juice(b); return b
+
+func _button(t: String, p: Control, sz := Vector2(220, 52)) -> Button:
+	var b := Button.new(); b.text = t; b.custom_minimum_size = sz; b.add_theme_font_size_override("font_size", 20); b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", _style(Color(0.85, 0.5, 0.2, 0.25), Color(0.85, 0.5, 0.2, 0.7), 10, 8))
+	b.add_theme_stylebox_override("hover", _style(Color(0.85, 0.5, 0.2, 0.45), Color(1, 0.75, 0.4), 10, 8))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.85, 0.5, 0.2, 0.65), Color(1, 0.85, 0.5), 10, 8))
+	b.add_theme_stylebox_override("disabled", _style(Color(0.3, 0.3, 0.3, 0.2), Color(1, 1, 1, 0.1), 10, 8))
+	p.add_child(b); _juice(b); return b
+
+# hover grows a touch, press squashes with a tick and a short buzz, release springs back
+func _juice(b: Button):
+	b.resized.connect(func(): b.pivot_offset = b.size / 2)
+	b.mouse_entered.connect(func(): if not b.disabled: _tween(b, 1.06, 0.12))
+	b.mouse_exited.connect(func(): _tween(b, 1.0, 0.12))
+	b.button_down.connect(func(): _tween(b, 0.92, 0.06); click.pitch_scale = randf_range(0.95, 1.08); click.play(); _buzz())
+	b.button_up.connect(func(): _tween(b, 1.06 if b.is_hovered() else 1.0, 0.25, Tween.TRANS_BACK))
+
+func _tween(b: Control, s: float, t: float, tr := Tween.TRANS_QUAD):
+	var tw := b.create_tween(); tw.tween_property(b, "scale", Vector2.ONE * s, t).set_trans(tr).set_ease(Tween.EASE_OUT)
+
+func _buzz():
+	if OS.has_feature("web"): JavaScriptBridge.eval("navigator.vibrate && navigator.vibrate(12)")
+	else: Input.vibrate_handheld(12)
+	for j in Input.get_connected_joypads(): Input.start_joy_vibration(j, 0.15, 0.0, 0.06)
+
+func is_open() -> bool: return root.visible
+func toggle(): close() if root.visible else open()
+
+func open():
+	if w.state != "playing": return
+	w.state = "menu"; root.show(); refresh()
+	var p = w.get_node("Player"); p.firing = false; p.collecting = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func close():
+	root.hide(); w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
+	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _sound():
+	var m := not AudioServer.is_bus_mute(0); AudioServer.set_bus_mute(0, m)
+	snd_btn.text = "Sound: Off" if m else "Sound: On"
+
+func _select(id: String, recipe: bool):
+	sel = id; sel_recipe = recipe; refresh()
+
+func _act():
+	if sel == "": return
+	var cr = w.craft
+	if sel_recipe: cr.craft(sel)
+	elif sel == "battery": w.use_battery()
+	elif cr.RECIPES.has(sel) and cr.RECIPES[sel].has("scene"): cr.start_place(sel); return
+	refresh()
+
+func refresh():
+	if not root.visible: return
+	var cr = w.craft
+	var slots: Array = w.slots()
+	for i in grid.get_child_count():
+		var b: Button = grid.get_child(i); var ic: Icon = b.get_node("I")
+		for c in b.pressed.get_connections(): b.pressed.disconnect(c.callable)
+		if i < slots.size():
+			ic.id = slots[i][0]; b.get_node("N").text = str(slots[i][1]); b.pressed.connect(_select.bind(slots[i][0], false))
+			b.modulate = Color(1.25, 1.15, 0.9) if slots[i][0] == sel and not sel_recipe else Color.WHITE
+		else: ic.id = ""; b.get_node("N").text = ""; b.modulate = Color.WHITE
+		ic.queue_redraw()
+	cap_lbl.text = "Carrying %d / %d slots" % [slots.size(), w.SLOTS]
+	var parts := []
+	for k in w.bank: parts.append("%s %d" % [k.capitalize(), w.bank[k]])
+	base_lbl.text = "Stored at base:  " + "   ".join(parts)
+	for b in cgrid.get_children():
+		var id: String = b.get_meta("id")
+		b.modulate = Color(1.25, 1.15, 0.9) if id == sel and sel_recipe else (Color.WHITE if cr.affordable(id) else Color(1, 1, 1, 0.45))
+		b.get_node("N").text = ""
+		b.get_node("I").queue_redraw()
+	for c in cost_box.get_children(): c.queue_free()
+	if sel == "" or (not sel_recipe and w.count(sel) <= 0):
+		sel = ""; name_lbl.text = "Select an item or a recipe"; desc_lbl.text = "Crafting uses resources stored at base first, then what you carry."; act_btn.hide(); return
+	var r: Dictionary = cr.RECIPES.get(sel, {})
+	name_lbl.text = r.get("name", sel.capitalize()) + ("" if sel_recipe else "  x%d" % w.count(sel))
+	desc_lbl.text = r.get("desc", "Raw resource. Land on the pad to store it at base.")
+	act_btn.show(); act_btn.disabled = false
+	if sel_recipe:
+		act_btn.text = "Craft"; act_btn.disabled = not cr.affordable(sel)
+		for k in r.cost:
+			var l := Label.new(); l.add_theme_font_size_override("font_size", 16)
+			l.text = "%s %d/%d" % [k.capitalize(), cr.have(k), r.cost[k]]
+			l.add_theme_color_override("font_color", w.RES_COL[k] if cr.have(k) >= r.cost[k] else Color(1, 0.4, 0.35)); cost_box.add_child(l)
+	elif sel == "battery": act_btn.text = "Use"
+	elif r.has("scene"): act_btn.text = "Place"
+	else: act_btn.hide()
+
+func _unhandled_input(e):
+	if not (e is InputEventKey and e.pressed and not e.echo): return
+	if e.keycode in [KEY_TAB, KEY_I, KEY_C] and (w.state == "playing" or w.state == "menu"):
+		if w.craft.placing != "": w.craft.cancel()
+		toggle(); get_viewport().set_input_as_handled()
+	elif e.keycode == KEY_ESCAPE and w.state == "menu" and not OS.has_feature("web"): close(); get_viewport().set_input_as_handled()
+	elif e.keycode == KEY_B and w.state == "playing": w.use_battery()

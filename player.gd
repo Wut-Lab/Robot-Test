@@ -26,7 +26,7 @@ func _ready():
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		fire_btn.add_child(l)
 		craft_btn = _circle(38, Color(0.95,0.6,0.25,0.4)); cl.add_child(craft_btn)
-		var cl3 := Label.new(); cl3.text = "CRAFT"; cl3.size = craft_btn.size
+		var cl3 := Label.new(); cl3.text = "BAG"; cl3.size = craft_btn.size
 		cl3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cl3.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		craft_btn.add_child(cl3)
 		up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
@@ -134,7 +134,7 @@ func _notification(what):
 func _place(ctrl: Control, at: Vector2): ctrl.position = at - ctrl.size / 2
 func _unhandled_input(e):
 	var cr: Node = get_parent().craft
-	if get_parent().state == "crafting": return
+	if get_parent().state == "menu": return
 	if e is InputEventScreenTouch:
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
