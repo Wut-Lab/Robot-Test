@@ -6,6 +6,8 @@ extends Node
 const BONUS_CHANCE := 0.1     # each enemy rolls separately for a Battery Pack and a Repair Kit
 const PICKUP_RANGE := 1.5
 const MAGNET_RANGE := 7.0
+const CARGO_LIFE := 300.0     # a lost-cargo crate lasts 5 minutes
+const CARGO_RANGE := 2.2
 
 @onready var w: World = get_parent()
 
@@ -56,13 +58,48 @@ func drop(pos: Vector3, id: String, n: int, bounce := true, life := 0.0) -> void
 		tw.tween_callback(m.remove_meta.bind("landing"))
 
 
-## [[id, x, y, z, seconds left or 0], ...] for the save file.
+## The lost-cargo crate: what the drone lost when it crashed, on the ground below pos, marked by a
+## tall light beam. Flying into it takes back whatever fits. It vanishes after life seconds.
+func drop_cargo(pos: Vector3, contents: Dictionary, life := CARGO_LIFE) -> void:
+	var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.9, 0.6, 0.7); m.mesh = bm
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.55, 0.15); mat.metallic = 0.4
+	mat.emission_enabled = true; mat.emission = Color(1, 0.45, 0.1) * 0.6; m.material_override = mat
+	var ray := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.05; cm.bottom_radius = 0.2; cm.height = 30.0
+	cm.radial_segments = 6; cm.rings = 1; cm.cap_top = false; cm.cap_bottom = false
+	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; rm.albedo_color = Color(1, 0.5, 0.15, 0.4)
+	cm.material = rm; ray.mesh = cm; ray.position.y = 15.0; ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ray.top_level = false; m.add_child(ray)
+	m.set_meta("id", "cargo"); var c := {}
+	for k in contents: c[k] = int(contents[k])  # a loaded save has floats
+	m.set_meta("contents", c); m.set_meta("life", life)
+	m.add_to_group("pickup"); w.add_child(m)
+	m.global_position = Vector3(pos.x, w.terrain.height(pos.x, pos.z) + 0.3, pos.z)
+
+
+## [[id, x, y, z, seconds left or 0, crate contents], ...] for the save file.
 func snapshot() -> Array:
 	var out := []
 	for m in get_tree().get_nodes_in_group("pickup"):
 		if m.is_queued_for_deletion(): continue
-		out.append([m.get_meta("id"), m.position.x, m.position.y, m.position.z, m.get_meta("life", 0.0)])
+		var e := [m.get_meta("id"), m.position.x, m.position.y, m.position.z, m.get_meta("life", 0.0)]
+		if m.has_meta("contents"): e.append(m.get_meta("contents"))
+		out.append(e)
 	return out
+
+
+func _take_cargo(m: Node3D) -> void:
+	var c: Dictionary = m.get_meta("contents"); var got := {}
+	for k in c:
+		var n: int = mini(c[k], w.inventory.room(k))
+		if n > 0: got[k] = n; c[k] -= n
+	for k in c.keys():
+		if c[k] <= 0: c.erase(k)
+	if got.is_empty():
+		if not m.has_meta("warned"): m.set_meta("warned", true); w.hud.deny("Inventory full! Store resources, then come back for the crate", 2.5)
+		return
+	w.inventory.add(got, m.global_position + Vector3.UP); w.fx.sfx("pop", null, -4)
+	if c.is_empty(): w.hud.toast("Lost cargo recovered!"); m.queue_free()
 
 
 func _process(d: float) -> void:
@@ -75,6 +112,10 @@ func _process(d: float) -> void:
 			if left <= 0: m.queue_free(); continue
 			m.visible = left > 20.0 or fmod(left, 0.5) > 0.2  # blink when about to vanish
 		if m.has_meta("landing") or m.is_queued_for_deletion(): continue
+		if m.has_meta("contents"):
+			if m.global_position.distance_to(pl.global_position) < CARGO_RANGE: _take_cargo(m)
+			else: m.remove_meta("warned")
+			continue
 		var id: String = m.get_meta("id", "scrap")
 		if w.inventory.room(id) <= 0: continue
 		var dist: float = m.global_position.distance_to(pl.global_position)

@@ -215,8 +215,17 @@ func _process(_d):
 			for k in inv.carried: got[k] = inv.carried[k] + inv.stored[k] - notes.stored[k]
 			ok("lost half of each carried material, kept the stores", got.wood == 4 and got.ore == 1 and got.values().reduce(func(a, b): return a + b) == 5, got)
 			ok("kept crafted items", w.craft.kit == notes.kit)
-			ok("respawn banner", w.state == "start" and w.hud.banner.visible and "Lost: 3 Wood" in w.hud.banner.text, w.hud.banner.text.replace("\n", " "))
+			ok("respawn banner", w.state == "start" and w.hud.banner.visible and "Dropped: 3 Wood" in w.hud.banner.text, w.hud.banner.text.replace("\n", " "))
 			var hp: float = p.hull; p.damage(10); ok("respawn shield", p.hull == hp)
+			var crates = w.get_tree().get_nodes_in_group("pickup").filter(func(m): return m.has_meta("contents"))
+			ok("lost-cargo crate where it crashed", crates.size() == 1 and crates[0].get_meta("contents") == {"wood": 3} and Vector2(crates[0].position.x - w.pad_pos.x, crates[0].position.z - w.pad_pos.z).length() > 30, crates.map(func(m): return m.get_meta("contents")))
+			var snap = w.loot.snapshot().filter(func(l): return l.size() > 5)
+			ok("crate is saved", snap.size() == 1 and snap[0][5] == {"wood": 3})
+			w.state = "playing"; w.hud.banner.hide(); inv.deposit()
+			p.global_position = crates[0].global_position + Vector3.UP * 0.8; next()
+		15:
+			if el() < 500: return false
+			ok("crate picked up", w.inventory.carried.wood == 3 and w.get_tree().get_nodes_in_group("pickup").filter(func(m): return m.has_meta("contents") and not m.is_queued_for_deletion()).is_empty(), w.inventory.carried)
 			print("FAILS ", fails)
 			Save.erase(4)
 			if notes.has("settings"): var f := FileAccess.open("user://settings.json", FileAccess.WRITE); f.store_string(notes.settings); f.close()

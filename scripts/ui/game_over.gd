@@ -2,7 +2,8 @@ class_name GameOver
 extends CanvasLayer
 ## Game Over: the drone is lost. A sad jingle plays, then a faint loop; after ~3 s a button offers
 ## a respawn. The screen fades to black, the drone is rebuilt at the Charging Port with half of each
-## carried material lost (everything stored, crafted and placed is kept), and the screen fades back in.
+## carried material dropped in a lost-cargo crate where it crashed (Loot.drop_cargo, gone after 5 min).
+## Everything stored, crafted and placed is kept. Then the screen fades back in.
 
 const KEEP := 0.5         # share of each carried material kept on respawn (rounded up)
 const SHIELD := 3.0       # seconds the respawned drone can't be hurt
@@ -57,11 +58,12 @@ func _again():
 
 ## Rebuilds the drone at the Charging Port and takes half of each carried material.
 func respawn() -> void:
-	var inv: Inventory = w.inventory; var lost := []
+	var inv: Inventory = w.inventory; var lost := []; var crate := {}
+	var p: Player = w.player
 	for k in inv.carried:
 		var n: int = inv.carried[k] - ceili(inv.carried[k] * KEEP)
-		if n > 0: inv.carried[k] -= n; lost.append("%d %s" % [n, inv.label(k)])
-	var p: Player = w.player
+		if n > 0: inv.carried[k] -= n; crate[k] = n; lost.append("%d %s" % [n, inv.label(k)])
+	if crate: w.loot.drop_cargo(p.global_position, crate)
 	p.global_position = w.pad_pos + Vector3.UP * 1.2; p.velocity = Vector3.ZERO; p.push = Vector3.ZERO
 	p.hull = p.max_hull; p.battery = p.max_battery; p.shield = SHIELD; p.cooldown = 0.3; p.firing = false; p.collecting = false
 	p.show(); p.hum.play(); p.set_physics_process(true); p.set_process_unhandled_input(true)
@@ -70,7 +72,7 @@ func respawn() -> void:
 	for a in [jingle, loop]: a.stop()
 	dim.color.a = 0.0; title.modulate.a = 0.0; btn.modulate.a = 0.0; btn.hide(); btn.disabled = false
 	w.music.restart(); w.save.write()
-	var msg := "Rebuilt at the Charging Port" + ("\nLost: " + ", ".join(lost) if lost else "")
+	var msg := "Rebuilt at the Charging Port" + ("\nDropped: " + ", ".join(lost) + "\nFind the crate where you crashed within 5 minutes" if lost else "")
 	if w.touch:
 		w.title.play(); w.hud.toast(msg, 4.0)
 	else:  # the browser only locks the mouse after a click, so ask for one

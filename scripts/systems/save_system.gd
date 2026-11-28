@@ -59,7 +59,9 @@ func apply(d: Dictionary):
 	for e in d.get("enemies", []):
 		var en := w.enemies.spawn(Vector3(e[0], e[1], e[2]), e[4] if e.size() > 4 else "scav")
 		if en: en.hp = e[3]
-	for l in d.get("loot", []): w.loot.drop(Vector3(l[1], l[2], l[3]), l[0], 1, false, l[4] if l.size() > 4 else 0.0)
+	for l in d.get("loot", []):
+		if l.size() > 5: w.loot.drop_cargo(Vector3(l[1], l[2], l[3]), l[5], l[4]); continue
+		w.loot.drop(Vector3(l[1], l[2], l[3]), l[0], 1, false, l[4] if l.size() > 4 else 0.0)
 	var gone := {}
 	for r in d.taken: gone[int(r)] = true; w.taken.append(int(r))
 	for b in get_tree().get_nodes_in_group("res"):
