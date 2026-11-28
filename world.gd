@@ -4,6 +4,9 @@ var n := FastNoiseLite.new()
 var ridge := FastNoiseLite.new()  # mountain ridges
 var mask := FastNoiseLite.new()   # where mountains rise
 const CAP := 58.0  # highest the drone may fly
+const HIGH := [26.0, 38.0]  # the high-altitude theme fades in between these heights
+var mus := []  # [main theme, high-altitude theme]
+var high := 0.0
 var rng := RandomNumberGenerator.new()
 var state := "start"
 var touch := DisplayServer.is_touchscreen_available()
@@ -104,8 +107,11 @@ func _ready():
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
 	# peaceful 3-minute loop; keeps playing on the title screen and in the menus
-	var mus := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://sfx/music.ogg"); ms.loop = true
-	mus.stream = ms; mus.volume_db = -9; add_child(mus); mus.play()
+	# a windy one takes over high up (see _music)
+	for k in ["music", "wind"]:
+		var mp := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://sfx/%s.ogg" % k); ms.loop = true
+		mp.stream = ms; add_child(mp); mp.play(); mus.append(mp)
+	_music(0.0, true)
 	dust = Detail.dust(self)
 	set_graphics(menu.settings.gfx)
 	save.apply(data); menu.boot()
@@ -203,6 +209,12 @@ func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> C
 	var wm: Node3D = load(path).instantiate(); wm.name = "Model"; wm.scale = Vector3.ONE * 2.25; w.add_child(wm)
 	w.position = Vector3(at.x, height(at.x, at.z) + 1, at.z); add_child(w)
 	return w
+# crossfade the two themes by the drone's height; both keep running so each picks up where it was
+func _music(d: float, snap := false):
+	var target := smoothstep(HIGH[0], HIGH[1], $Player.global_position.y)
+	high = target if snap else move_toward(high, target, d / 4.0)  # about 4 s for a full fade
+	mus[0].volume_db = linear_to_db(maxf(0.001, cos(high * PI / 2))) - 9.0
+	mus[1].volume_db = linear_to_db(maxf(0.001, sin(high * PI / 2))) - 6.0
 func sfx(name: String, pos = null, db := 0.0):
 	var p: Node
 	if pos == null: p = AudioStreamPlayer.new()
@@ -318,6 +330,7 @@ func _unhandled_input(e):
 	if press and state == "start" and banner.visible: state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 func _process(d):
 	var pl: Node3D = $Player
+	_music(d)
 	for m in get_tree().get_nodes_in_group("pickup"):
 		m.rotation.y += d * 2.0
 		var dist: float = m.global_position.distance_to(pl.global_position)
