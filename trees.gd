@@ -177,7 +177,7 @@ static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, 
 		var give := {"wood": roundi(5 * s)}
 		if is_rock: give = {"ore": rng.randi_range(2, 3), "stone": 1} if ore else {"stone": roundi(4 * s)}
 		body.set_meta("give", give); body.set_meta("tough", (3.5 if ore else 2.5) if is_rock else 2.0)
-		body.set_meta("prog", 0.0); body.set_meta("xf", t); body.set_meta("idx", xf[kind].size())
+		body.set_meta("prog", 0.0); body.set_meta("rid", i); body.set_meta("xf", t); body.set_meta("idx", xf[kind].size())
 		xf[kind].append(t); bodies[kind].append(body)
 	for i in kinds.size():
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D

@@ -29,6 +29,7 @@ func _ready():
 		var cl3 := Label.new(); cl3.text = "BAG"; cl3.size = craft_btn.size
 		cl3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cl3.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		craft_btn.add_child(cl3)
+		scan_btn = _btn(cl, 30, "SCAN"); scan_btn.get_child(0).add_theme_font_size_override("font_size", 15)
 		up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
 		collect_btn = _circle(42, Color(0.3,0.9,1,0.35)); cl.add_child(collect_btn)
 		cl2 = Label.new(); cl2.text = "COLLECT"; cl2.size = collect_btn.size
@@ -56,6 +57,7 @@ var collecting := false
 var collect_id := -1
 var collect_btn: Control
 var craft_btn: Control
+var scan_btn: Control
 var cl2: Label
 var held_btn := {}  # touch index -> button it pressed
 # touch buttons squash and brighten with a short buzz when pressed, and spring back on release
@@ -153,10 +155,11 @@ func _unhandled_input(e):
 		var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
 		if e.pressed:
 			_release(e.index)
-			for b in [craft_btn, collect_btn, up_btn, down_btn]:
+			for b in [craft_btn, scan_btn, collect_btn, up_btn, down_btn]:
 				if _hit(b, e.position): _fx(b, true); held_btn[e.index] = b
 			if not held_btn.has(e.index) and _on_fire_btn(e.position): _fx(fire_btn, true); held_btn[e.index] = fire_btn
 			if _hit(craft_btn, e.position): cr.toggle(); return
+			if _hit(scan_btn, e.position): get_parent().scan(); return
 			if get_parent().qbar.tap(e.position): return
 			if cr.placing != "" and _on_fire_btn(e.position): cr.rotate_piece(); return
 			if _hit(collect_btn, e.position) and get_parent().qbar.use(): return
@@ -219,7 +222,7 @@ func _physics_process(d):
 	if fire_btn:
 		_place(fire_btn, vs - Vector2(90, 90))
 		_place(collect_btn, vs - Vector2(90, 210))
-		_place(craft_btn, Vector2(70, 150))
+		_place(craft_btn, Vector2(70, 150)); _place(scan_btn, Vector2(70, 240))
 		_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
 	var v := float(Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_E) or up_id != -1) - float(Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_Q) or down_id != -1)
 	velocity.y = v * 4.0

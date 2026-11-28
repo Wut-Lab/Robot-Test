@@ -4,7 +4,7 @@ const RANGE := 22.0
 var head: Node3D
 var cd := 0.5
 var hp := 30.0  # scavenger bolts do 6, so 5 hits
-@onready var w = get_tree().current_scene
+@onready var w = get_parent().get_parent()  # turret body -> world
 
 func _ready():
 	head = get_parent().find_child("Head", true, false)

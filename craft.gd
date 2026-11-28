@@ -96,15 +96,19 @@ func _base_height(p: Vector3, col: Object) -> float:
 func place():
 	if placing == "" or not ghost or not ghost.visible: return
 	if not valid: w.toast("Can't place there", 1.5); return
-	var id: String = placing; var box: AABB = boxes[id]
+	var body := spawn_piece(placing, ghost.global_transform)
+	w.sfx("step", body.position, 0.0)
+	kit[placing] -= 1
+	if kit[placing] <= 0: cancel()
+
+func spawn_piece(id: String, xf: Transform3D) -> StaticBody3D:
+	var box: AABB = boxes[id]
 	var body := StaticBody3D.new(); body.add_to_group("built"); body.set_meta("kind", id)
 	var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = box.size; cs.shape = sh; cs.position = box.get_center()
 	body.add_child(cs)
 	var m: Node3D = RECIPES[id].scene.instantiate(); body.add_child(m)
 	for mi in m.find_children("*", "MeshInstance3D", true, false): mi.material_override = built_mat
-	body.transform = ghost.global_transform; w.add_child(body)
+	body.transform = xf; w.add_child(body)
 	if RECIPES[id].has("script"):
 		var s := Node3D.new(); s.set_script(load(RECIPES[id].script)); body.add_child(s)
-	w.sfx("step", body.position, 0.0)
-	kit[id] -= 1
-	if kit[id] <= 0: cancel()
+	return body

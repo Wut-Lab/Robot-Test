@@ -16,7 +16,8 @@ var snd_btn: Button
 var title_root: Control
 var title_snd: Button
 var title_help: PanelContainer
-static var skip_title := false  # Restart jumps straight back into the game
+var slots_pan: PanelContainer
+var slot_rows := []
 var sel := ""        # selected item or recipe id
 var sel_recipe := false
 var click: AudioStreamPlayer
@@ -116,11 +117,11 @@ func ui(cl: CanvasLayer):
 	_button("Resume", rv).pressed.connect(close)
 	snd_btn = _button("Sound: On", rv); snd_btn.pressed.connect(_sound)
 	_button("How to Play", rv).pressed.connect(func(): help_lbl.visible = not help_lbl.visible)
-	_button("Restart", rv).pressed.connect(func(): skip_title = true; get_tree().reload_current_scene())
-	_button("Main Menu", rv).pressed.connect(func(): skip_title = false; get_tree().reload_current_scene())
+	_button("Save Game", rv).pressed.connect(func(): w.save.write(false))
+	_button("Main Menu", rv).pressed.connect(func(): w.save.write(); w.Save.slot = -1; get_tree().reload_current_scene())
 	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
-	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
+	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nF: scan pulse\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
 	root.hide()
 	_title_ui(cl)
 
@@ -171,8 +172,8 @@ func _title_ui(cl: CanvasLayer):
 	t.add_theme_color_override("font_outline_color", Color(0.4, 0.2, 0.05)); t.add_theme_constant_override("outline_size", 8)
 	var sub := Label.new(); sub.text = "Gather. Build. Survive."; sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; sub.modulate.a = 0.75; v.add_child(sub)
 	var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
-	_button("Play", v, Vector2(300, 56)).pressed.connect(play)
-	_button("How to Play", v, Vector2(300, 56)).pressed.connect(func(): title_help.visible = not title_help.visible)
+	_button("Play", v, Vector2(300, 56)).pressed.connect(func(): slots_pan.visible = not slots_pan.visible; title_help.hide(); _slot_refresh())
+	_button("How to Play", v, Vector2(300, 56)).pressed.connect(func(): title_help.visible = not title_help.visible; slots_pan.hide())
 	title_snd = _button("Sound: Off" if AudioServer.is_bus_mute(0) else "Sound: On", v, Vector2(300, 56)); title_snd.pressed.connect(_sound)
 	snd_btn.text = title_snd.text
 	title_help = PanelContainer.new(); title_help.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2), 14, 24)); row.add_child(title_help)
@@ -182,10 +183,32 @@ func _title_ui(cl: CanvasLayer):
 	h.text = "Gather resources and keep your drone charged. Pop the 5 balloons for starter supplies and shoot scavenger drones for scrap. Land on the glowing pad to recharge and store what you carry.\n\n"
 	if w.touch: h.text += "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\n▲ ▼: fly up / down"
 	else: h.text += "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar     B: use a battery\nSpace / Shift: fly up / down"
-	title_help.hide(); title_root.hide()
+	slots_pan = PanelContainer.new(); slots_pan.add_theme_stylebox_override("panel", title_help.get_theme_stylebox("panel")); row.add_child(slots_pan)
+	var sv := VBoxContainer.new(); sv.add_theme_constant_override("separation", 10); slots_pan.add_child(sv)
+	_title("CHOOSE A SAVE", sv)
+	for i in w.Save.SLOTS:
+		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); sv.add_child(r)
+		var b := _button("", r, Vector2(470, 50)); b.add_theme_font_size_override("font_size", 15); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func(): w.Save.slot = i; get_tree().reload_current_scene())
+		var x := _button("Delete", r, Vector2(96, 50)); x.add_theme_font_size_override("font_size", 15)
+		x.pressed.connect(func():
+			if x.text == "Delete": x.text = "Sure?"; return
+			w.Save.erase(i); _slot_refresh())
+		slot_rows.append([b, x])
+	title_help.hide(); slots_pan.hide(); title_root.hide()
+
+func _slot_refresh():
+	for i in slot_rows.size():
+		var has: bool = not w.Save.peek(i).is_empty()
+		slot_rows[i][0].text = w.Save.summary(i); slot_rows[i][1].text = "Delete"; slot_rows[i][1].visible = has
 
 func boot():
-	if skip_title: skip_title = false; play()
+	if w.Save.slot >= 0:
+		var msg := ("Slot %d loaded" if w.Save.peek(w.Save.slot).size() else "New world in slot %d") % (w.Save.slot + 1)
+		w.save.write()
+		if w.touch: play(); w.toast(msg, 3.0)
+		else:  # the browser only locks the mouse after a click, so ask for one
+			w.state = "start"; w.banner.text = msg + "\n\nClick to continue"; w.banner.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else: w.state = "start"; title_root.show(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func play():
@@ -198,7 +221,7 @@ func toggle(): close() if root.visible else open()
 
 func open():
 	if w.state != "playing": return
-	w.state = "menu"; root.show(); refresh()
+	w.state = "menu"; root.show(); refresh(); w.save.write()  # pausing saves
 	var p = w.get_node("Player"); p.firing = false; p.collecting = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -268,3 +291,4 @@ func _unhandled_input(e):
 		toggle(); get_viewport().set_input_as_handled()
 	elif e.keycode == KEY_ESCAPE and w.state == "menu" and not OS.has_feature("web"): close(); get_viewport().set_input_as_handled()
 	elif e.keycode == KEY_B and w.state == "playing": w.use_battery()
+	elif e.keycode == KEY_F and w.state == "playing": w.scan()

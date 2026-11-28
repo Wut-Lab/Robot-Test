@@ -6,5 +6,5 @@ Open `project.godot` in Godot 4.3+ and press Play.
 
 Pop the 5 balloons for starter supplies, break down trees and rocks with the collector beam, and watch Battery and Hull. Land on the glowing pad to recharge and store what you carry.
 
-- PC (starts at the main menu; the pause menu has Restart and Main Menu): WASD/arrows move, mouse aims, left click fires, hold right click to collect, Tab, I or C opens the inventory & pause menu (craft there), 1-6 pick a quick bar item (right click then uses or places it), B uses a Battery Pack, Space flies up, Shift flies down, Esc pauses
-- Phone: left thumb moves, right thumb drags to aim, hold FIRE to shoot and COLLECT to gather (slide either to aim), BAG opens the inventory & pause menu, tap a quick bar slot then COLLECT uses or places it, ▲/▼ fly up/down
+- PC (Play on the main menu picks one of 5 save slots; the game autosaves every minute and whenever you pause): WASD/arrows move, mouse aims, left click fires, hold right click to collect, Tab, I or C opens the inventory & pause menu (craft there), 1-6 pick a quick bar item (right click then uses or places it), B uses a Battery Pack, F sends a scan pulse, Space flies up, Shift flies down, Esc pauses
+- Phone: left thumb moves, right thumb drags to aim, hold FIRE to shoot and COLLECT to gather (slide either to aim), SCAN sends a scan pulse, BAG opens the inventory & pause menu, tap a quick bar slot then COLLECT uses or places it, ▲/▼ fly up/down

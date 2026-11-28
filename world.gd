@@ -21,6 +21,12 @@ var banner: Label
 var craft: Node
 var menu: Node
 var qbar: Node
+const Save = preload("res://save.gd")
+var save: Node
+var seeds := []
+var taken := []  # ids of trees and rocks already collected
+var play_time := 0.0
+var scan_t := 0.0
 const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
@@ -35,7 +41,10 @@ func height(x: float, z: float) -> float:
 	return hills + r * r * 46.0 * m * smoothstep(38.0, 80.0, d)
 func _ready():
 	rng.randomize()
-	n.seed = rng.randi(); ridge.seed = rng.randi(); mask.seed = rng.randi()
+	save = Save.new(); save.name = "Save"; add_child(save)
+	var data := Save.peek(Save.slot)
+	seeds = data.get("seeds", [rng.randi(), rng.randi(), rng.randi(), rng.randi()])
+	n.seed = int(seeds[0]); ridge.seed = int(seeds[1]); mask.seed = int(seeds[2])
 	n.frequency = 0.02; ridge.frequency = 0.011; mask.frequency = 0.012
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var S := 160; var R := 1.5
@@ -54,7 +63,7 @@ func _ready():
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
-	Trees.plant(self, h, 150, 70, rng.randi())
+	Trees.plant(self, h, 150, 70, int(seeds[3]))
 	_pad()
 	var cl := CanvasLayer.new(); add_child(cl)
 	hud = Label.new(); hud.add_theme_font_size_override("font_size", 24)
@@ -69,20 +78,23 @@ func _ready():
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
-	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
+	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner); banner.hide()
 	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); 
 	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu); menu.ui(cl)
 	qbar = load("res://qbar.gd").new(); qbar.name = "QBar"; add_child(qbar); qbar.ui(cl)
-	menu.boot()
 	flash = ColorRect.new(); flash.color = Color(1, 0.1, 0.05, 0); flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ch.add_theme_color_override("font_outline_color", Color.BLACK); ch.add_theme_constant_override("outline_size", 4); cl.add_child(ch); crosshair = ch
-	for i in 5: spawn_target()
+	if data.has("balloons"):
+		for b in data.balloons: spawn_target(Vector3(b[0], b[1], b[2]))
+	else:
+		for i in 5: spawn_target()
 	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
+	save.apply(data); menu.boot()
 func _bar(cl: CanvasLayer, y: float, col: Color) -> ProgressBar:
 	var b := ProgressBar.new(); b.show_percentage = false; b.position = Vector2(20, y); b.size = Vector2(230, 28)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,7 +167,7 @@ func collect(b: Node3D, k: float, at: Vector3):
 	if p >= 1.0:
 		mm.set_instance_transform(idx, Transform3D(Basis().scaled(Vector3.ONE * 0.001), xf.origin))
 		for i in 6: _bit(at + Vector3(rng.randf_range(-1, 1), rng.randf_range(0, 1.5), rng.randf_range(-1, 1)), col)
-		add_res(give, at + Vector3.UP); sfx("ding", null, -8); b.remove_from_group("res"); b.queue_free(); return
+		add_res(give, at + Vector3.UP); sfx("ding", null, -8); taken.append(b.get_meta("rid")); b.remove_from_group("res"); b.queue_free(); return
 	var sh := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.06
 	mm.set_instance_transform(idx, Transform3D(xf.basis * (1.0 - 0.45 * p), xf.origin + sh))
 	if rng.randf() < k * 5.0: _bit(at, col)
@@ -184,11 +196,11 @@ func sfx(name: String, pos = null, db := 0.0):
 	add_child(p)
 	if pos != null: p.global_position = pos
 	p.play(); p.finished.connect(p.queue_free)
-func spawn_target():
+func spawn_target(at = null):
 	var a := rng.randf() * TAU; var r := rng.randf_range(8, 30)
 	var x := cos(a) * r; var z := sin(a) * r
 	var t := StaticBody3D.new(); t.add_to_group("target"); t.collision_layer = 2
-	t.position = Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
+	t.position = at if at != null else Vector3(x, height(x, z) + rng.randf_range(1.5, 5), z)
 	var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.85; cs.shape = sh; t.add_child(cs)
 	var m: Node3D = TargetScene.instantiate(); m.scale = Vector3.ONE * 1.4; m.position.y = -1.4; t.add_child(m)
 	var ap: AnimationPlayer = m.find_children("*", "AnimationPlayer", true, false)[0]
@@ -196,6 +208,38 @@ func spawn_target():
 	t.rotation.y = rng.randf() * TAU
 	t.set_meta("base_y", t.position.y); t.set_meta("phase", rng.randf() * TAU)
 	add_child(t)
+# Scan pulse: a ring sweeps out from the drone and tags nearby resources and scavengers for a few seconds.
+func scan():
+	var p = $Player
+	if scan_t > 0: toast("Scanner recharging (%ds)" % ceili(scan_t), 1.0); return
+	if p.battery < 4: toast("Not enough battery to scan", 1.5); return
+	p.battery -= 4; scan_t = 8.0; sfx("ding", null, -10)
+	var o: Vector3 = p.global_position
+	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.96; tm.outer_radius = 1.0; tm.rings = 48; tm.ring_segments = 4
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.4, 0.95, 1, 0.8); mat.no_depth_test = true; tm.material = mat; ring.mesh = tm
+	add_child(ring); ring.global_position = o; ring.scale = Vector3(1, 0.3, 1)
+	var tw := create_tween().set_parallel(); tw.tween_property(ring, "scale", Vector3(70, 20, 70), 1.2).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 1.2); tw.chain().tween_callback(ring.queue_free)
+	# nearest 3 of each resource, plus every scavenger in range
+	var found := {"wood": [], "stone": [], "ore": [], "enemy": []}
+	for b in get_tree().get_nodes_in_group("res"):
+		var dist: float = b.global_position.distance_to(o)
+		if dist < 70: found[b.get_meta("give").keys()[0]].append([dist, b.global_position + Vector3.UP * 3])
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var dist: float = e.global_position.distance_to(o)
+		if dist < 70: found.enemy.append([dist, e.global_position + Vector3.UP * 1.5])
+	var cols := {"wood": RES_COL.wood, "stone": RES_COL.stone, "ore": RES_COL.ore, "enemy": Color(1, 0.3, 0.25)}
+	for k in found:
+		found[k].sort_custom(func(a, b): return a[0] < b[0])
+		for hit in found[k].slice(0, 99 if k == "enemy" else 3): _tag(hit[1], "%s %dm" % ["SCAVENGER" if k == "enemy" else k.to_upper(), roundi(hit[0])], cols[k], hit[0] / 60.0)
+func _tag(pos: Vector3, text: String, col: Color, delay: float):
+	var l := Label3D.new(); l.text = text; l.modulate = col; l.outline_modulate = Color(0, 0, 0, 0.8); l.outline_size = 10
+	l.font_size = 40; l.pixel_size = 0.0012; l.fixed_size = true; l.no_depth_test = true; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(l); l.global_position = pos; l.scale = Vector3.ZERO
+	var tw := create_tween(); tw.tween_interval(delay); tw.tween_callback(func(): sfx("ding", null, -24))
+	tw.tween_property(l, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(6.0); tw.tween_property(l, "modulate:a", 0.0, 0.8); tw.tween_callback(l.queue_free)
 func on_bullet_hit(pos: Vector3, col: Object, b = null):
 	if b and col.is_in_group("enemy") and not b.hostile: col.hurt(b.dmg)
 	if b and b.hostile and col == $Player and state == "playing": $Player.damage(b.dmg)
@@ -240,6 +284,9 @@ func boom(pos: Vector3, s: float):
 	sm.material = mat; m.mesh = sm; add_child(m); m.global_position = pos; m.scale = Vector3.ONE * 0.2 * s
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
+func _unhandled_input(e):
+	var press: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and not touch)
+	if press and state == "start" and banner.visible: state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 func _process(d):
 	var pl: Node3D = $Player
 	for m in get_tree().get_nodes_in_group("pickup"):
@@ -250,6 +297,7 @@ func _process(d):
 			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("ding", null, -8); m.queue_free()
 		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
 	if state == "playing":
+		play_time += d; scan_t -= d
 		enemy_t -= d
 		if enemy_t <= 0:
 			enemy_t = 35.0
