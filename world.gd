@@ -20,6 +20,7 @@ var hull_bar: ProgressBar
 var banner: Label
 var craft: Node
 var menu: Node
+var qbar: Node
 const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
@@ -59,7 +60,7 @@ func _ready():
 	hud = Label.new(); hud.add_theme_font_size_override("font_size", 24)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
 	hud.set_anchors_preset(Control.PRESET_CENTER_TOP); hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; hud.position.y = 12; cl.add_child(hud)
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; hud.position.y = 76; cl.add_child(hud)
 	inv_lbl = hud.duplicate(); inv_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT); inv_lbl.add_theme_font_size_override("font_size", 20)
 	inv_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; inv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	inv_lbl.offset_right = -20; inv_lbl.offset_top = 12; cl.add_child(inv_lbl)
@@ -71,6 +72,7 @@ func _ready():
 	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
 	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); 
 	menu = load("res://menu.gd").new(); menu.name = "Menu"; add_child(menu); menu.ui(cl)
+	qbar = load("res://qbar.gd").new(); qbar.name = "QBar"; add_child(qbar); qbar.ui(cl)
 	flash = ColorRect.new(); flash.color = Color(1, 0.1, 0.05, 0); flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
 	show_start()
@@ -118,8 +120,8 @@ func use_battery():
 	var p = $Player
 	if craft.kit.battery <= 0: toast("No battery packs. Craft one: 2 ore + 1 wood", 2.0); return
 	if p.battery >= p.max_battery - 1: toast("Battery already full", 1.5); return
-	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 35.0)
-	sfx("ding", null, -4); float_text(p.global_position + Vector3.UP, "+35 battery", Color(0.3, 0.85, 1)); menu.refresh()
+	craft.kit.battery -= 1; p.battery = minf(p.max_battery, p.battery + 25.0)
+	sfx("ding", null, -4); float_text(p.global_position + Vector3.UP, "+25 battery", Color(0.3, 0.85, 1)); menu.refresh()
 func add_res(give: Dictionary, pos: Vector3):
 	var parts := []; var full := false
 	for k in give:
@@ -277,7 +279,7 @@ func _process(d):
 	if toast_t <= 0:
 		hud.text = ""
 		if craft.placing != "":
-			hud.text = "%s %d°: %s" % [craft.RECIPES[craft.placing].name, roundi(rad_to_deg(craft.rot)) % 360, "FIRE place • COLLECT rotate • BAG cancel" if touch else "click place • R rotate • right-click cancel"]
+			hud.text = "%s %d°: %s" % [craft.RECIPES[craft.placing].name, roundi(rad_to_deg(craft.rot)) % 360, "PLACE to build • ROTATE to turn • tap the slot to put away" if touch else "click to place • R / wheel rotate • Tab to put away"]
 		if state == "playing" and bf <= 0: hud.text = "Battery empty! Limp back to the pad"
 		elif state == "playing" and bf < 0.2 and craft.placing == "": hud.text = "Battery low, return to the pad"
 	var t := ""

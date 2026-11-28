@@ -22,7 +22,7 @@ func _ready():
 	cl.add_child(stick_base); cl.add_child(stick_knob); stick_base.hide(); stick_knob.hide()
 	if DisplayServer.is_touchscreen_available():
 		fire_btn = _circle(45, Color(1,0.4,0.2,0.35)); cl.add_child(fire_btn)
-		var l := Label.new(); l.text = "FIRE"; l.size = fire_btn.size
+		fire_lbl = Label.new(); var l := fire_lbl; l.text = "FIRE"; l.size = fire_btn.size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		fire_btn.add_child(l)
 		craft_btn = _circle(38, Color(0.95,0.6,0.25,0.4)); cl.add_child(craft_btn)
@@ -31,7 +31,7 @@ func _ready():
 		craft_btn.add_child(cl3)
 		up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
 		collect_btn = _circle(42, Color(0.3,0.9,1,0.35)); cl.add_child(collect_btn)
-		var cl2 := Label.new(); cl2.text = "COLLECT"; cl2.size = collect_btn.size
+		cl2 = Label.new(); cl2.text = "COLLECT"; cl2.size = collect_btn.size
 		cl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cl2.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		collect_btn.add_child(cl2)
 	beam = MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.06; cm.bottom_radius = 0.06; cm.height = 1.0
@@ -56,6 +56,8 @@ var collecting := false
 var collect_id := -1
 var collect_btn: Control
 var craft_btn: Control
+var cl2: Label
+var fire_lbl: Label
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
 func damage(n: float):
@@ -140,8 +142,9 @@ func _unhandled_input(e):
 		if e.pressed:
 			_release(e.index)
 			if _hit(craft_btn, e.position): cr.toggle(); return
-			if cr.placing != "" and _on_fire_btn(e.position): cr.place(); return
-			if cr.placing != "" and _hit(collect_btn, e.position): cr.rotate_piece(); return
+			if get_parent().qbar.tap(e.position): return
+			if cr.placing != "" and _on_fire_btn(e.position): cr.rotate_piece(); return
+			if _hit(collect_btn, e.position) and get_parent().qbar.use(): return
 			if _on_fire_btn(e.position): fire_id = e.index; firing = true; return
 			if _hit(collect_btn, e.position): collect_id = e.index; collecting = true; return
 			if _hit(up_btn, e.position): up_id = e.index; return
@@ -174,12 +177,17 @@ func _unhandled_input(e):
 			if e.pressed: cr.place()
 		else: firing = e.pressed
 	if e is InputEventMouseButton and cr.placing != "" and e.pressed:
-		if e.button_index == MOUSE_BUTTON_RIGHT: cr.cancel(); return
+		if e.button_index == MOUSE_BUTTON_RIGHT: cr.place(); return
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: cr.rotate_piece(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1); return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and get_parent().qbar.held() == "battery": get_parent().use_battery(); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not DisplayServer.is_touchscreen_available():
 		collecting = e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and cr.placing == ""
 	if e.is_action_pressed("ui_cancel"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _physics_process(d):
+	if cl2:
+		var w = get_parent(); var placing: bool = w.craft.placing != ""
+		cl2.text = "PLACE" if placing else ("USE" if w.qbar.held() == "battery" else "COLLECT")
+		fire_lbl.text = "ROTATE" if placing else "FIRE"
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, min(1.0, 20 * d))
 	pivot.rotation.x = lerp(pivot.rotation.x, look_pitch, min(1.0, 20 * d))
 	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))

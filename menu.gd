@@ -10,6 +10,7 @@ var name_lbl: Label
 var desc_lbl: Label
 var cost_box: HBoxContainer
 var act_btn: Button
+var qb_btn: Button
 var help_lbl: Label
 var snd_btn: Button
 var sel := ""        # selected item or recipe id
@@ -100,7 +101,10 @@ func ui(cl: CanvasLayer):
 	name_lbl = Label.new(); name_lbl.add_theme_font_size_override("font_size", 20); dv.add_child(name_lbl)
 	desc_lbl = Label.new(); desc_lbl.add_theme_font_size_override("font_size", 15); desc_lbl.modulate.a = 0.75; desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; desc_lbl.custom_minimum_size.x = 340; dv.add_child(desc_lbl)
 	cost_box = HBoxContainer.new(); cost_box.add_theme_constant_override("separation", 10); dv.add_child(cost_box)
-	act_btn = _button("Craft", dh, Vector2(130, 52)); act_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER; act_btn.pressed.connect(_act)
+	var bv := VBoxContainer.new(); bv.alignment = BoxContainer.ALIGNMENT_CENTER; dh.add_child(bv)
+	act_btn = _button("Craft", bv, Vector2(170, 44)); act_btn.pressed.connect(_act)
+	qb_btn = _button("Add to Quick Bar", bv, Vector2(170, 44)); qb_btn.add_theme_font_size_override("font_size", 15)
+	qb_btn.pressed.connect(func(): w.qbar.toggle_add(sel); refresh())
 	# right: pause buttons
 	var right := PanelContainer.new(); right.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2))); row.add_child(right)
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 12); rv.custom_minimum_size.x = 220; right.add_child(rv)
@@ -111,7 +115,7 @@ func ui(cl: CanvasLayer):
 	_button("Restart", rv).pressed.connect(func(): get_tree().paused = false; get_tree().reload_current_scene())
 	help_lbl = Label.new(); help_lbl.add_theme_font_size_override("font_size", 14); help_lbl.modulate.a = 0.8; help_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_lbl.custom_minimum_size.x = 220; help_lbl.hide(); rv.add_child(help_lbl)
-	help_lbl.text = "Tap BAG for this menu. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nRight click: collect\nB: use a battery\nLand on the pad to recharge and store resources."
+	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
 	root.hide()
 
 func _slot() -> Button:
@@ -200,11 +204,13 @@ func refresh():
 		b.get_node("I").queue_redraw()
 	for c in cost_box.get_children(): c.queue_free()
 	if sel == "" or (not sel_recipe and w.count(sel) <= 0):
-		sel = ""; name_lbl.text = "Select an item or a recipe"; desc_lbl.text = "Crafting uses resources stored at base first, then what you carry."; act_btn.hide(); return
+		sel = ""; name_lbl.text = "Select an item or a recipe"; desc_lbl.text = "Crafting uses resources stored at base first, then what you carry."; act_btn.hide(); qb_btn.hide(); return
 	var r: Dictionary = cr.RECIPES.get(sel, {})
 	name_lbl.text = r.get("name", sel.capitalize()) + ("" if sel_recipe else "  x%d" % w.count(sel))
 	desc_lbl.text = r.get("desc", "Raw resource. Land on the pad to store it at base.")
 	act_btn.show(); act_btn.disabled = false
+	qb_btn.visible = not sel_recipe and w.craft.kit.has(sel)
+	qb_btn.text = "Remove from Quick Bar" if w.qbar.has(sel) else "Add to Quick Bar"
 	if sel_recipe:
 		act_btn.text = "Craft"; act_btn.disabled = not cr.affordable(sel)
 		for k in r.cost:
