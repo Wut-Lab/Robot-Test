@@ -15,12 +15,12 @@ var help_lbl: Label
 var opt_root: Control
 var opt_tabs := []
 var opt_pages := []
-var vol_lbl: Label
+var vol_lbls := []  # All Sounds, Music, Effects
 var mute_btn: Button
 var gfx_btns := []
 var gfx_lbl: Label
 const SETTINGS := "user://settings.json"
-var settings := {"volume": 80.0, "mute": false, "gfx": 0}  # graphics start on Low
+var settings := {"volume": 80.0, "music": 80.0, "sfx": 80.0, "mute": false, "gfx": 0}  # graphics start on Low
 const GFX_INFO := ["Low: no shadows, light grass, no dust. Best for phones and older computers.",
 	"Medium: shadows nearby, more grass and flowers, floating dust.",
 	"High: long soft shadows, full grass and flowers, smoother edges (anti-aliasing)."]
@@ -83,7 +83,7 @@ func _ready():
 		var v := sin(TAU * lerpf(1100.0, 650.0, float(i) / n) * t) * exp(-t * 90.0) * 0.5
 		data.encode_s16(i * 2, int(v * 32767))
 	wav.data = data
-	click = AudioStreamPlayer.new(); click.stream = wav; click.volume_db = -8; add_child(click)
+	click = AudioStreamPlayer.new(); click.stream = wav; click.volume_db = -8; click.bus = "Effects"; add_child(click)
 
 func _style(col: Color, border: Color, r := 12, pad := 16) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new(); b.bg_color = col; b.border_color = border; b.set_border_width_all(2)
@@ -256,15 +256,17 @@ func _options_ui(cl: CanvasLayer):
 		var b := _button(["Sound", "Graphics"][i], tabs, Vector2(160, 46)); b.pressed.connect(_opt_tab.bind(i)); opt_tabs.append(b)
 	# sound page
 	var sp := VBoxContainer.new(); sp.add_theme_constant_override("separation", 14); v.add_child(sp); opt_pages.append(sp)
-	vol_lbl = Label.new(); vol_lbl.add_theme_font_size_override("font_size", 18); sp.add_child(vol_lbl)
-	var sl := HSlider.new(); sl.min_value = 0; sl.max_value = 100; sl.step = 5; sl.value = settings.volume; sl.custom_minimum_size = Vector2(480, 32)
-	var grab := _style(Color(1, 0.75, 0.4), Color(1, 0.85, 0.5), 10, 0)
-	sl.add_theme_stylebox_override("slider", _style(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.15), 6, 4))
-	sl.add_theme_stylebox_override("grabber_area", _style(Color(0.85, 0.5, 0.2, 0.8), Color(0.85, 0.5, 0.2), 6, 4))
-	sl.add_theme_stylebox_override("grabber_area_highlight", _style(Color(1, 0.6, 0.25, 0.9), Color(1, 0.7, 0.3), 6, 4))
-	sl.value_changed.connect(func(x): settings.volume = x; _apply_sound(); click.play())
-	sl.drag_ended.connect(func(_c): _save_settings())
-	sp.add_child(sl)
+	for k in ["volume", "music", "sfx"]:  # one row each: name and % on the left, slider on the right
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); sp.add_child(row)
+		var lb := Label.new(); lb.add_theme_font_size_override("font_size", 18); lb.custom_minimum_size.x = 170; row.add_child(lb); vol_lbls.append(lb)
+		var sl := HSlider.new(); sl.min_value = 0; sl.max_value = 100; sl.step = 5; sl.value = settings[k]; sl.custom_minimum_size = Vector2(300, 32)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.add_theme_stylebox_override("slider", _style(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.15), 6, 4))
+		sl.add_theme_stylebox_override("grabber_area", _style(Color(0.85, 0.5, 0.2, 0.8), Color(0.85, 0.5, 0.2), 6, 4))
+		sl.add_theme_stylebox_override("grabber_area_highlight", _style(Color(1, 0.6, 0.25, 0.9), Color(1, 0.7, 0.3), 6, 4))
+		sl.value_changed.connect(func(x): settings[k] = x; _apply_sound(); if k != "music": click.play())
+		sl.drag_ended.connect(func(_c): _save_settings())
+		row.add_child(sl)
 	mute_btn = _button("", sp, Vector2(220, 50)); mute_btn.pressed.connect(func(): settings.mute = not settings.mute; _apply_sound(); _save_settings())
 	# graphics page
 	var gp := VBoxContainer.new(); gp.add_theme_constant_override("separation", 14); v.add_child(gp); opt_pages.append(gp)
@@ -284,10 +286,19 @@ func _opt_tab(i: int):
 		opt_pages[k].visible = k == i
 		opt_tabs[k].modulate = Color(1.3, 1.15, 0.85) if k == i else Color(1, 1, 1, 0.7)
 
+# bus 0 Master (All Sounds), 1 Music, 2 Effects; both feed Master
+static func buses():
+	if AudioServer.bus_count >= 3: return
+	for n in ["Music", "Effects"]:
+		AudioServer.add_bus(); var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, n); AudioServer.set_bus_send(i, "Master")
 func _apply_sound():
+	buses()
 	AudioServer.set_bus_mute(0, settings.mute)
-	AudioServer.set_bus_volume_db(0, linear_to_db(settings.volume / 100.0))
-	vol_lbl.text = "Master volume: %d%%" % settings.volume
+	for i in 3:
+		var k: String = ["volume", "music", "sfx"][i]
+		AudioServer.set_bus_volume_db(i, linear_to_db(settings[k] / 100.0))
+		vol_lbls[i].text = "%s  %d%%" % [["All Sounds", "Music", "Effects"][i], settings[k]]
 	mute_btn.text = "Sound: Off" if settings.mute else "Sound: On"
 
 func _apply_gfx():

@@ -14,7 +14,7 @@ func _ready():
 	fire_anim.add_animation_library("", lib)
 	hum = AudioStreamPlayer.new(); var hs: AudioStreamWAV = load("res://sfx/hum.wav").duplicate()
 	hs.loop_mode = AudioStreamWAV.LOOP_FORWARD; hs.loop_end = hs.data.size() / 2
-	hum.stream = hs; hum.volume_db = -20; add_child(hum); hum.play()
+	hum.stream = hs; hum.volume_db = -20; hum.bus = "Effects"; add_child(hum); hum.play()
 	var arm: SpringArm3D = $Pivot/SpringArm3D; arm.collision_mask = 1; arm.add_excluded_object(get_rid())
 	if not DisplayServer.is_touchscreen_available(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var cl := CanvasLayer.new(); add_child(cl)

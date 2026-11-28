@@ -46,6 +46,7 @@ func height(x: float, z: float) -> float:
 	var r: float = 1.0 - abs(ridge.get_noise_2d(x, z))
 	var m := clampf(mask.get_noise_2d(x, z) * 1.8 + 0.2, 0, 1)
 	return hills + r * r * 46.0 * m * smoothstep(38.0, 80.0, d)
+func _enter_tree(): preload("res://menu.gd").buses()  # Music and Effects buses exist before any child starts a sound
 func _ready():
 	rng.randomize()
 	save = Save.new(); save.name = "Save"; add_child(save)
@@ -110,7 +111,7 @@ func _ready():
 	# a windy one takes over high up (see _music)
 	for k in ["music", "wind"]:
 		var mp := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://sfx/%s.ogg" % k); ms.loop = true
-		mp.stream = ms; add_child(mp); mp.play(); mus.append(mp)
+		mp.stream = ms; mp.bus = "Music"; add_child(mp); mp.play(); mus.append(mp)
 	_music(0.0, true)
 	dust = Detail.dust(self)
 	set_graphics(menu.settings.gfx)
@@ -219,7 +220,7 @@ func sfx(name: String, pos = null, db := 0.0):
 	var p: Node
 	if pos == null: p = AudioStreamPlayer.new()
 	else: p = AudioStreamPlayer3D.new(); p.unit_size = 6
-	p.stream = load("res://sfx/%s.wav" % name); p.volume_db = db
+	p.stream = load("res://sfx/%s.wav" % name); p.volume_db = db; p.bus = "Effects"
 	add_child(p)
 	if pos != null: p.global_position = pos
 	p.play(); p.finished.connect(p.queue_free)
