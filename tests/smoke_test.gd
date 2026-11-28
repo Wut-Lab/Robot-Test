@@ -1,0 +1,147 @@
+extends SceneTree
+# Headless smoke test: plays through every feature and prints CHECK lines, then "FAILS n".
+# Run from the project folder (see docs/architecture.md):
+#   godot --headless --import
+#   xvfb-run -a godot --rendering-driver opengl3 -s tests/smoke_test.gd
+# Uses save slot 5 (erased afterwards) and restores user://settings.json.
+const Save = preload("res://scripts/systems/save_system.gd")
+var w; var step := 0; var t0 := 0; var fails := 0; var notes := {}
+var turret: Node3D
+func ok(name: String, cond: bool, extra = ""):
+	print(("CHECK ok   " if cond else "CHECK FAIL ") + name + ("  " + str(extra) if str(extra) != "" else ""))
+	if not cond: fails += 1
+func load_world(slot: int):
+	if w: w.free()
+	Save.slot = slot
+	w = load("res://scenes/main.tscn").instantiate(); root.add_child(w); current_scene = w
+func _init():
+	var sf := "user://settings.json"
+	if FileAccess.file_exists(sf): notes.settings = FileAccess.get_file_as_string(sf)
+	Save.erase(4); load_world(-1)
+func el() -> int: return Time.get_ticks_msec() - t0
+func next(): step += 1; t0 = Time.get_ticks_msec()
+func _process(_d):
+	if w == null or not is_instance_valid(w):
+		w = current_scene  # the Game Over button reloads the scene
+		if w == null or not w.is_node_ready(): return false
+	w.free_t = 0.0
+	var p = w.get_node_or_null("Player")
+	if t0 > 0 and el() > 60000: print("CHECK FAIL step %d stuck" % step); quit(); return false
+	match step:
+		0:  # title screen
+			if el() < 300: return false
+			ok("title shown", w.title.root.visible and w.state == "start")
+			w.title.slots_pan.show(); w.title.refresh_slots()
+			ok("slot list", w.title.slot_rows.size() == 5, w.title.slot_rows[4][0].text)
+			load_world(4); next()
+		1:  # new world banner, click to continue
+			if el() < 400: return false
+			ok("new world banner", w.hud.banner.visible and "New world" in w.hud.banner.text, w.hud.banner.text.replace("\n", " "))
+			var ev := InputEventMouseButton.new(); ev.button_index = MOUSE_BUTTON_LEFT; ev.pressed = true; w._unhandled_input(ev)
+			ok("click starts play", w.state == "playing")
+			w.enemies.timer = 9999; next()
+		2:  # gather: one tree, one rock, one ore rock
+			var got := {}
+			for b in w.get_tree().get_nodes_in_group("res"):
+				var k: String = b.get_meta("give").keys()[0]
+				if got.has(k): continue
+				got[k] = true; p.global_position = b.global_position + Vector3(0, 3, 3)
+				for i in 200: w.collect(b, 0.2, b.global_position)
+			ok("gathered wood/stone/ore", w.inventory.carried.wood > 0 and w.inventory.carried.stone > 0, w.inventory.carried)
+			ok("taken recorded", w.taken.size() >= 2, w.taken.size())
+			next()
+		3:  # craft every recipe
+			for k in w.inventory.stored: w.inventory.stored[k] = 50
+			for id in w.craft.RECIPES: w.craft.craft(id)
+			var all := true
+			for id in w.craft.RECIPES: all = all and w.craft.kit[id] == 1
+			ok("crafted every recipe", all, w.craft.kit)
+			# place each piece by aiming at the ground ahead
+			p.global_position = w.pad_pos + Vector3(0, 3, 10); p.look_yaw = 0.0; p.look_pitch = -0.6
+			next()
+		4:
+			if el() < 300: return false
+			var kinds := ["wall", "pillar", "floor", "roof", "turret"]
+			var i: int = notes.get("pi", 0)
+			if i >= kinds.size():
+				var n: int = w.get_tree().get_nodes_in_group("built").size()
+				ok("placed every piece", n == kinds.size(), n); next(); return false
+			if w.craft.placing == "": w.craft.start_place(kinds[i]); p.look_yaw += 0.5; notes.pi_t = Time.get_ticks_msec(); return false
+			if Time.get_ticks_msec() - notes.pi_t < 250: return false
+			w.craft.rotate_piece(); w.craft.place()
+			if w.craft.placing != "": print("  could not place ", kinds[i], " valid=", w.craft.valid); w.craft.cancel()
+			notes.pi = i + 1
+		5:  # quick bar + consumables
+			w.qbar.ids = ["battery", "repair", "", "", "", ""]
+			w.qbar.select(0); p.battery = 50; ok("qbar battery use", w.qbar.use() and p.battery == 70, p.battery)
+			w.qbar.select(1); p.hull = 50; ok("qbar repair use", w.qbar.use() and p.hull == 70, p.hull)
+			p.battery = 100; w.scanner.cooldown = 0; w.scanner.scan(); ok("scan costs battery", p.battery == 96)
+			next()
+		6:  # fight: one of each enemy near the turret
+			for b in w.get_tree().get_nodes_in_group("built"): if b.get_meta("kind") == "turret": turret = b
+			ok("turret built", turret != null)
+			var c: Vector3 = turret.global_position if turret else p.global_position
+			for k in ["scav", "crab", "beetle"]:
+				var a := randf() * TAU; var at := c + Vector3(cos(a), 0, sin(a)) * 14
+				at.y = w.terrain.height(at.x, at.z) + (6.0 if k == "scav" else 0.0); w.enemies.spawn(at, k)
+			p.global_position = c + Vector3(0, 30, 0); p.hull = 100
+			notes.bul = 0; next()
+		7:
+			p.hull = 100
+			for n in w.get_children():
+				if n is Projectile and not n.has_meta("seen"): n.set_meta("seen", 1); notes.bul += 1
+			var left: int = w.get_tree().get_nodes_in_group("enemy").size()
+			if left > 0 and el() < 25000: return false
+			ok("fights happen (shots fired)", notes.bul > 5, "enemies left %d after %ds, bullets %d" % [left, el() / 1000, notes.bul])
+			for e in w.get_tree().get_nodes_in_group("enemy"): e.hurt(99)
+			next()
+		8:
+			if el() < 800: return false
+			var n: int = w.get_tree().get_nodes_in_group("pickup").size()
+			ok("loot dropped", n >= 3, n)
+			for m in w.get_tree().get_nodes_in_group("pickup"): m.global_position = p.global_position
+			next()
+		9:
+			if el() < 500: return false
+			ok("loot collected", w.get_tree().get_nodes_in_group("pickup").size() == 0)
+			# pause menu, options, graphics presets
+			w.menu.open(); ok("pause menu", w.state == "menu" and w.menu.is_open())
+			w.options.open()
+			for g in 4: w.options.gfx_btns[g].pressed.emit(); ok("gfx preset %d applied" % g, w.gfx_cur == w.options.gfx_opts())
+			w.options.gfx_sl[1].value = 40; ok("custom grass slider", w.options.settings.custom.grass == 40)
+			w.options.close(); ok("unsaved options revert", w.options.settings.gfx == w.options.saved.gfx)
+			w.menu.close(); ok("menu closes", w.state == "playing")
+			next()
+		10:  # save / load round trip
+			notes.inv = w.inventory.carried.duplicate(); notes.bank = w.inventory.stored.duplicate(); notes.kit = w.craft.kit.duplicate()
+			notes.built = w.get_tree().get_nodes_in_group("built").size(); notes.taken = w.taken.size()
+			w.enemies.spawn(p.global_position + Vector3(10, 0, 0), "crab")
+			w.loot.drop(p.global_position + Vector3(30, 0, 0), "ore", 1, false); notes.loot = w.loot.snapshot().size()
+			w.save.write(); load_world(4); next()
+		11:
+			if el() < 400: return false
+			ok("load: inv/bank/kit", w.inventory.carried == notes.inv and w.inventory.stored == notes.bank and w.craft.kit == notes.kit)
+			ok("load: built", w.get_tree().get_nodes_in_group("built").size() == notes.built)
+			ok("load: taken", w.taken.size() == notes.taken)
+			ok("load: loot on the ground", w.loot.snapshot().size() == notes.loot, notes.loot)
+			var kinds := []; for e in w.get_tree().get_nodes_in_group("enemy"): kinds.append(e.kind)
+			ok("load: enemy kinds", "crab" in kinds, kinds)
+			w.title.play(); w.enemies.timer = 9999
+			for e in w.get_tree().get_nodes_in_group("enemy"): e.queue_free()
+			next()
+		12:  # game over and replay
+			p.damage(999); ok("game over", w.state == "over")
+			next()
+		13:
+			if el() < 3300: return false
+			ok("replay button shown", w.gameover.btn.visible)
+			w.gameover.btn.pressed.emit(); next()
+		14:
+			if el() < 2200: return false
+			w = current_scene
+			ok("reloaded from save", w.gameover.returned and w.state == "start", w.hud.banner.text.replace("\n", " "))
+			print("FAILS ", fails)
+			Save.erase(4)
+			if notes.has("settings"): var f := FileAccess.open("user://settings.json", FileAccess.WRITE); f.store_string(notes.settings); f.close()
+			quit(1 if fails else 0)
+	return false

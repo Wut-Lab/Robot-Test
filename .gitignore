@@ -1,2 +1,4 @@
 .godot/
 *.import
+# textures Godot extracts from the .glb models on import
+assets/models/*_[0-9].png

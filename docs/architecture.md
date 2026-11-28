@@ -1,0 +1,47 @@
+# Drone Craft: code layout
+
+Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") writes `index.*` at the repo root, and the Pages workflow publishes those files.
+
+## Folders
+
+| Folder | What lives there |
+| --- | --- |
+| `scenes/` | `main.tscn`: the only scene (World root, Player, sun, sky). |
+| `scripts/world/` | `World` (scene root and game state), `Terrain`, `Trees`, `Scenery` (grass, clouds, dust), `CompanionRobot`. |
+| `scripts/player/` | `Player`: the drone's flight, cannon, collector beam, battery, hull and touch controls. |
+| `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, and `EnemySpawner`. |
+| `scripts/combat/` | `Combat` (spawns shots, resolves hits) and `Projectile`. |
+| `scripts/building/` | `Crafting` (recipes, kit, placing pieces) and `DefenseTurret`. |
+| `scripts/systems/` | `Inventory`, `Loot`, `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects). |
+| `scripts/ui/` | `Hud`, `PauseMenu`, `TitleScreen`, `OptionsMenu`, `QuickBar`, `GameOver`, `UiKit` (shared styling), `ItemIcon`. |
+| `assets/models/` | Polyforge Studio `.glb` models. |
+| `assets/audio/` | Music (`.ogg`) and sound effects (`.wav`). |
+| `assets/shaders/` | `wind.gdshader` (trees and grass sway). |
+| `tests/` | Headless smoke test (not exported). |
+
+## How the pieces talk
+
+`World` builds everything in `_ready()` and keeps a typed reference to each subsystem, all added as its children. Other scripts hold `w: World` (their parent, or the parent's parent) and go through it:
+
+```gdscript
+w.fx.sfx("pop")                         # sound effect
+w.hud.toast("Game saved")               # message line
+w.inventory.add({"wood": 2}, pos)       # resources
+w.enemies.spawn(pos, "crab")            # enemies
+w.terrain.height(x, z)                  # ground height
+```
+
+Game state is `World.state`: `"start"` (title screen or click to continue), `"playing"`, `"menu"` (paused) or `"over"` (Game Over).
+
+## Saves
+
+`SaveSystem` keeps five slots in `user://save_N.json`. A save stores the world seeds (the terrain and trees regrow from them) plus what changed: resources taken, pieces built, inventory, kit, quick bar, balloons, nearby enemies, and loot on the ground. Settings live in `user://settings.json` (`OptionsMenu`).
+
+## Testing
+
+```sh
+godot --headless --import
+xvfb-run -a godot --rendering-driver opengl3 -s tests/smoke_test.gd
+```
+
+The smoke test plays through the title screen, gathering, crafting and placing every recipe, the quick bar, the scan pulse, a fight, loot, the options, save and load, and Game Over. It uses save slot 5 and restores your settings afterwards. It prints `CHECK ok` / `CHECK FAIL` lines and `FAILS n` at the end.
