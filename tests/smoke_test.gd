@@ -229,6 +229,11 @@ func _process(_d):
 		15:
 			if el() < 500: return false
 			var dn = w.daynight; dn.t = 0.5; dn.update(0.0); ok("noon is day", not dn.night and dn.dark == 0.0 and not p.headlight.visible)
+			w.music.update(0.0, true); ok("birdsong by day", w.music.ambience.playing and w.music.ambience.volume_db > -20.0, w.music.ambience.volume_db)
+			var missing := []
+			for k in ["clank", "skitter", "roll", "thruster", "flutter", "dawn", "dusk", "pick_wood", "pick_stone", "pick_ore", "pick_scrap", "pick_copper", "pick_core", "pick_item"]:
+				if not ResourceLoader.exists("res://assets/audio/%s.wav" % k): missing.append(k)
+			ok("new sounds all present", missing.is_empty(), missing)
 			dn.t = 0.0; dn.update(0.0); ok("midnight: night, lamps on", dn.night and dn.dark == 1.0 and p.headlight.visible and w.base.lamp.visible, dn.clock())
 			w.music.update(0.0, true); var pl = w.music.players
 			ok("night music takes over", pl.size() == 4 and pl[2].playing and pl[2].volume_db > -10.0 and pl[0].volume_db < -40.0, pl.map(func(a): return snappedf(a.volume_db, 0.1)))
@@ -237,6 +242,7 @@ func _process(_d):
 			# Spark Moths: a night swarm that clings on and drains the battery, then burns out at dawn
 			p.global_position = w.pad_pos + Vector3(30, 6, 0); p.battery = 80.0
 			notes.moths = w.enemies.spawn_moths()
+			ok("moths flutter audibly", notes.moths.size() > 0 and notes.moths[0].find_children("*", "AudioStreamPlayer3D", false, false).size() == 1)
 			ok("moth swarm of 3-5 at night", notes.moths.size() >= 3 and notes.moths.size() <= 5 and notes.moths.all(func(m): return m.kind == "moth"), notes.moths.size())
 			for m in notes.moths: m.global_position = p.global_position + Vector3(randf_range(-2, 2), 1, -4)
 			next()

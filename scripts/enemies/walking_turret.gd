@@ -16,6 +16,7 @@ var gun_rest := Vector3.ZERO
 var legs := []    # the three leg pivots
 var dirs := []    # each leg's outward direction (model space)
 var stride := 0.0
+var foot_up := [false, false, false]  # for footstep sounds: a clank as each foot comes down
 var strafe := 1.0
 
 
@@ -79,6 +80,9 @@ func _legs(d: float, speed: float) -> void:
 		var swing := cos(ph) * 0.3 * amt
 		var axis: Vector3 = dirs[i].cross(Vector3.UP).normalized()
 		legs[i].transform.basis = Basis(Vector3.UP, swing) * Basis(axis, lift)
+		var up := sin(ph) > 0.0
+		if foot_up[i] and not up and amt > 0.3: w.fx.sfx("clank", global_position, -16 + randf() * 3)
+		foot_up[i] = up
 	model.position.y = 0.04 * absf(sin(stride * 1.5)) * amt
 	model.rotation.z = sin(stride) * 0.04 * amt
 

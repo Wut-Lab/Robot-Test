@@ -49,6 +49,15 @@ func sfx(name: String, pos = null, db := 0.0) -> void:
 	p.play(); p.finished.connect(p.queue_free)
 
 
+## A looping 3D sound attached to parent (thrusters, a rolling boulder, wings). Set volume_db to taste;
+## at -60 dB or below it is effectively silent.
+func loop(name: String, parent: Node3D, db := -12.0, reach := 35.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new(); var s: AudioStreamWAV = load(SFX_DIR % name).duplicate()
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = s.data.size() / 2
+	p.stream = s; p.volume_db = db; p.unit_size = 5.0; p.max_distance = reach; p.bus = "Effects"
+	parent.add_child(p); p.play(); return p
+
+
 ## An orange flash that swells and fades; s scales its size.
 func boom(pos: Vector3, s: float) -> void:
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0

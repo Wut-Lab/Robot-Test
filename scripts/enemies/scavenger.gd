@@ -16,7 +16,9 @@ func _init() -> void:
 	loot_id = "scrap"; loot_min = 1; loot_max = 2; glow_color = Color(1, 0.15, 0.08)
 
 
-func _setup() -> void: goal = wander_goal(20)
+func _setup() -> void:
+	goal = wander_goal(20)
+	w.fx.loop("thruster", self, -17.0, 30.0).pitch_scale = randf_range(0.9, 1.1)  # each one hums a little differently
 
 
 func _think(d: float) -> void:

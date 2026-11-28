@@ -98,7 +98,7 @@ func _take_cargo(m: Node3D) -> void:
 	if got.is_empty():
 		if not m.has_meta("warned"): m.set_meta("warned", true); w.hud.deny("Inventory full! Store resources, then come back for the crate", 2.5)
 		return
-	w.inventory.add(got, m.global_position + Vector3.UP); w.fx.sfx("pop", null, -4)
+	w.inventory.add(got, m.global_position + Vector3.UP); w.fx.sfx("pick_item", null, -4)
 	if c.is_empty(): w.hud.toast("Lost cargo recovered!"); m.queue_free()
 
 
@@ -122,6 +122,6 @@ func _process(d: float) -> void:
 		if dist < PICKUP_RANGE:
 			if w.inventory.is_resource(id): w.inventory.add({id: 1}, m.global_position + Vector3.UP)
 			else: w.inventory.add_item(id, m.global_position + Vector3.UP)
-			w.fx.sfx("pop", null, -8); m.queue_free()
+			w.fx.sfx("pick_" + (id if w.inventory.is_resource(id) else "item"), null, -2 if id == "core" else -6); m.queue_free()
 		elif dist < MAGNET_RANGE:
 			m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)

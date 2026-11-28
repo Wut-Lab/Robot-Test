@@ -28,6 +28,7 @@ func _setup() -> void:
 	for n in ["WingL", "WingR"]:
 		var wg: Node3D = model.find_child(n, true, false); wg.set_meta("rest", wg.transform); wings.append(wg)
 	home = global_position; phase = randf() * TAU
+	w.fx.loop("flutter", self, -20.0, 18.0).pitch_scale = randf_range(0.85, 1.2)
 
 
 func _think(d: float) -> void:

@@ -70,6 +70,7 @@ func update(dt: float) -> void:
 	var was := night; night = e < -0.12
 	if night != was and dt > 0.0:
 		w.hud.toast("Night falls: more machines are about" if night else "Dawn breaks", 4.0)
+		w.fx.sfx("dusk" if night else "dawn", null, -6)
 	# one light: the sun by day, the moon (opposite side) by night; it fades out at the horizon, so the swap is hidden
 	var up := e >= 0.0
 	var ldir := sdir if up else -sdir

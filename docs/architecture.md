@@ -15,7 +15,7 @@ Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") write
 | `scripts/systems/` | `Inventory`, `Loot` (pickups and the lost-cargo crate), `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects), `DayNight` (sun, sky, stars, night lamps; nights spawn more enemies). |
 | `scripts/ui/` | `Hud`, `PauseMenu`, `TitleScreen`, `OptionsMenu`, `QuickBar`, `GameOver`, `UiKit` (shared styling), `ItemIcon`. |
 | `assets/models/` | Polyforge Studio `.glb` models. |
-| `assets/audio/` | Music (`.ogg`) and sound effects (`.wav`). |
+| `assets/audio/` | Music and the day ambience (`.ogg`), sound effects (`.wav`; `Fx.sfx` plays one, `Fx.loop` attaches a looping one to a node). |
 | `assets/shaders/` | `wind.gdshader` (trees and grass sway). |
 | `tests/` | Headless smoke test (not exported). |
 

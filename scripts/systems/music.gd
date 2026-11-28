@@ -12,6 +12,7 @@ const BASE_DB := [-9.0, -6.0, -6.5, -4.0]  # main, high, night, night high
 var players := []  # [main theme, high-altitude theme, night theme, night high theme]
 var high := 0.0    # 0 = main theme, 1 = high theme
 var night := 0.0   # 0 = day themes, 1 = night themes
+var ambience: AudioStreamPlayer  # birdsong and a breeze by day, near the ground (Effects bus)
 
 @onready var w: World = get_parent()
 
@@ -20,6 +21,8 @@ func _ready() -> void:
 	for k in ["music", "wind", "night", "night_high"]:
 		var mp := AudioStreamPlayer.new(); var ms: AudioStreamOggVorbis = load("res://assets/audio/%s.ogg" % k); ms.loop = true
 		mp.stream = ms; mp.bus = "Music"; add_child(mp); mp.play(); players.append(mp)
+	ambience = AudioStreamPlayer.new(); var am: AudioStreamOggVorbis = load("res://assets/audio/ambient_day.ogg"); am.loop = true
+	ambience.stream = am; ambience.bus = "Effects"; ambience.volume_db = -60.0; add_child(ambience); ambience.play()
 
 
 func _process(d: float) -> void:
@@ -34,20 +37,22 @@ func update(d: float, snap := false) -> void:
 	night = nt if snap else move_toward(night, nt, d / NIGHT_FADE)
 	var hi := [cos(high * PI / 2), sin(high * PI / 2)]; var nf := [cos(night * PI / 2), sin(night * PI / 2)]
 	for i in 4: players[i].volume_db = linear_to_db(maxf(0.001, hi[i % 2] * nf[i / 2])) + BASE_DB[i]
+	ambience.volume_db = linear_to_db(maxf(0.001, (1.0 - night) * (1.0 - high))) - 14.0
 
 
 func _stop_all() -> void:
 	for m in players: m.stop()
+	ambience.stop()
 
 
 ## Fades both themes out (Game Over).
 func fade_out(secs: float) -> void:
 	var tw := create_tween().set_parallel()
-	for m in players: tw.tween_property(m, "volume_db", -60.0, secs)
+	for m in players + [ambience]: tw.tween_property(m, "volume_db", -60.0, secs)
 	tw.chain().tween_callback(_stop_all)
 
 
 ## Starts both themes again after a respawn.
 func restart() -> void:
-	for m in players: m.play()
+	for m in players + [ambience]: m.play()
 	update(0.0, true)

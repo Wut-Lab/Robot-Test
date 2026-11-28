@@ -16,6 +16,8 @@ var hind := []   # the two hind legs that push the boulder
 var stride := 0.0
 var wind := 0.0  # 0..1 while winding up a kick
 var kicking := false
+var foot_up := [false, false, false, false]
+var rumble: AudioStreamPlayer3D  # the boulder grinding along as it rolls
 
 
 func _init() -> void:
@@ -72,6 +74,12 @@ func _legs(d: float, speed: float) -> void:
 		var swing := cos(ph) * 0.35 * amt
 		var axis: Vector3 = l[1].cross(Vector3.UP)
 		l[0].transform.basis = Basis(Vector3.UP, swing * l[1].x) * Basis(axis, lift)
+		var k := legs.find(l); var up := sin(ph) > 0.0
+		if foot_up[k] and not up and amt > 0.5 and k % 2 == 0: w.fx.sfx("skitter", global_position, -18 + randf() * 3)
+		foot_up[k] = up
+	if rumble == null: rumble = w.fx.loop("roll", ball, -60.0, 30.0)
+	rumble.volume_db = lerpf(rumble.volume_db, linear_to_db(maxf(0.001, clampf(speed / 1.5, 0.0, 1.0))) - 12.0, 0.1)
+	rumble.pitch_scale = 0.8 + 0.4 * clampf(speed / 1.5, 0.0, 1.0)
 	# hind legs shove the ball in turn, or rear back before a kick
 	for i in 2:
 		var push := sin(stride + i * PI) * 0.12 * amt
