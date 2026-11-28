@@ -3,8 +3,10 @@ extends Node
 const RECIPES := {
 	"wall": {"name": "Wooden Wall", "cost": {"wood": 4}, "scene": preload("res://wall.glb")},
 	"pillar": {"name": "Stone Pillar", "cost": {"stone": 5}, "scene": preload("res://pillar.glb")},
+	"floor": {"name": "Wooden Floor", "cost": {"wood": 4}, "scene": preload("res://floor.glb")},
+	"roof": {"name": "Wooden Roof", "cost": {"wood": 4}, "scene": preload("res://roof.glb"), "roof": true},
 }
-var kit := {"wall": 0, "pillar": 0}
+var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0}
 var placing := ""
 var rot := 0.0
 var valid := false
@@ -107,12 +109,26 @@ func _process(_d):
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * 30.0); q.exclude = [w.get_node("Player").get_rid()]
 	var hit: Dictionary = w.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty(): ghost.hide(); valid = false; return
-	var p: Vector3 = hit.position; p.x = snappedf(p.x, 1.0); p.z = snappedf(p.z, 1.0); p.y = w.height(p.x, p.z) - 0.05
+	var p: Vector3 = hit.position; p.x = snappedf(p.x, 0.5); p.z = snappedf(p.z, 0.5)
+	p.y = _base_height(p, hit.collider)
 	valid = Vector2(p.x - w.pad_pos.x, p.z - w.pad_pos.z).length() > 3.0
 	for b in get_tree().get_nodes_in_group("built"):
-		if b.position.distance_to(p) < 1.0: valid = false
+		if Vector2(b.position.x - p.x, b.position.z - p.z).length() < 0.5 and abs(b.position.y - p.y) < 0.15: valid = false
 	ghost.show(); ghost.global_transform = Transform3D(Basis(Vector3.UP, rot), p)
 	ghost_mat.albedo_color = Color(0.4, 1, 0.5, 0.5) if valid else Color(1, 0.3, 0.25, 0.5)
+
+func _top(b: Node3D) -> float: return b.position.y + boxes[b.get_meta("kind")].end.y - 0.02
+
+# Height a piece sits at: on top of the built piece you aim at, otherwise on the ground.
+# Roofs sit on the tallest wall or pillar around the spot, so you can aim into a room.
+func _base_height(p: Vector3, col: Object) -> float:
+	if RECIPES[placing].get("roof", false):
+		var best := -INF
+		for b in get_tree().get_nodes_in_group("built"):
+			if b.get_meta("kind") != "roof" and Vector2(b.position.x - p.x, b.position.z - p.z).length() < 2.3: best = max(best, _top(b))
+		if best > -INF: return best
+	elif col is Node3D and col.is_in_group("built"): return _top(col)
+	return w.height(p.x, p.z) - 0.05
 
 func place():
 	if placing == "" or not ghost or not ghost.visible: return
