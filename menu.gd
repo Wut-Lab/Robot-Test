@@ -12,9 +12,19 @@ var cost_box: HBoxContainer
 var act_btn: Button
 var qb_btn: Button
 var help_lbl: Label
-var snd_btn: Button
+var opt_root: Control
+var opt_tabs := []
+var opt_pages := []
+var vol_lbl: Label
+var mute_btn: Button
+var gfx_btns := []
+var gfx_lbl: Label
+const SETTINGS := "user://settings.json"
+var settings := {"volume": 80.0, "mute": false, "gfx": 0}  # graphics start on Low
+const GFX_INFO := ["Low: no shadows, light grass, no dust. Best for phones and older computers.",
+	"Medium: shadows nearby, more grass and flowers, floating dust.",
+	"High: long soft shadows, full grass and flowers, smoother edges (anti-aliasing)."]
 var title_root: Control
-var title_snd: Button
 var title_help: PanelContainer
 var slots_pan: PanelContainer
 var slot_rows := []
@@ -115,7 +125,7 @@ func ui(cl: CanvasLayer):
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 12); rv.custom_minimum_size.x = 220; right.add_child(rv)
 	var pt := _title("PAUSED", rv, 28); pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button("Resume", rv).pressed.connect(close)
-	snd_btn = _button("Sound: On", rv); snd_btn.pressed.connect(_sound)
+	_button("Options", rv).pressed.connect(open_options)
 	_button("How to Play", rv).pressed.connect(func(): help_lbl.visible = not help_lbl.visible)
 	_button("Save Game", rv).pressed.connect(func(): w.save.write(false))
 	_button("Main Menu", rv).pressed.connect(func(): w.save.write(); w.Save.slot = -1; get_tree().reload_current_scene())
@@ -124,6 +134,7 @@ func ui(cl: CanvasLayer):
 	help_lbl.text = "Tap BAG for this menu. Tap a quick bar slot, then COLLECT uses or places it. Hold COLLECT on trees and rocks. Land on the pad to recharge and store resources." if w.touch else "Tab / I / C: this menu\nF: scan pulse\nRight click: collect\n1-6: pick a quick bar item, right click uses / places it\nB: use a battery\nLand on the pad to recharge and store resources."
 	root.hide()
 	_title_ui(cl)
+	_options_ui(cl)
 
 func _slot() -> Button:
 	var b := Button.new(); b.custom_minimum_size = Vector2(SLOT, SLOT); b.focus_mode = Control.FOCUS_NONE
@@ -174,8 +185,7 @@ func _title_ui(cl: CanvasLayer):
 	var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
 	_button("Play", v, Vector2(300, 56)).pressed.connect(func(): slots_pan.visible = not slots_pan.visible; title_help.hide(); _slot_refresh())
 	_button("How to Play", v, Vector2(300, 56)).pressed.connect(func(): title_help.visible = not title_help.visible; slots_pan.hide())
-	title_snd = _button("Sound: Off" if AudioServer.is_bus_mute(0) else "Sound: On", v, Vector2(300, 56)); title_snd.pressed.connect(_sound)
-	snd_btn.text = title_snd.text
+	_button("Options", v, Vector2(300, 56)).pressed.connect(open_options)
 	title_help = PanelContainer.new(); title_help.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 0.94), Color(0.85, 0.5, 0.2), 14, 24)); row.add_child(title_help)
 	var hv := VBoxContainer.new(); hv.add_theme_constant_override("separation", 10); hv.custom_minimum_size.x = 380; title_help.add_child(hv)
 	_title("HOW TO PLAY", hv)
@@ -226,12 +236,68 @@ func open():
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func close():
-	root.hide(); w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
+	root.hide(); opt_root.hide(); w.state = "playing"; w.free_t = -1.0  # grace while the browser re-locks the mouse
 	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _sound():
-	var m := not AudioServer.is_bus_mute(0); AudioServer.set_bus_mute(0, m)
-	snd_btn.text = "Sound: Off" if m else "Sound: On"; title_snd.text = snd_btn.text
+# ---- Options: Sound and Graphics tabs, shared by the main menu and the pause menu ----
+func _options_ui(cl: CanvasLayer):
+	if FileAccess.file_exists(SETTINGS):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS))
+		if d is Dictionary: settings.merge(d, true)
+	opt_root = Control.new(); opt_root.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(opt_root)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.35); dim.set_anchors_preset(Control.PRESET_FULL_RECT); opt_root.add_child(dim)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); opt_root.add_child(cc)
+	var pan := PanelContainer.new(); pan.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.06, 1.0), Color(0.85, 0.5, 0.2), 14, 24)); cc.add_child(pan)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 16); v.custom_minimum_size = Vector2(520, 330); pan.add_child(v)
+	var t := _title("OPTIONS", v, 28); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 10); tabs.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(tabs)
+	for i in 2:
+		var b := _button(["Sound", "Graphics"][i], tabs, Vector2(160, 46)); b.pressed.connect(_opt_tab.bind(i)); opt_tabs.append(b)
+	# sound page
+	var sp := VBoxContainer.new(); sp.add_theme_constant_override("separation", 14); v.add_child(sp); opt_pages.append(sp)
+	vol_lbl = Label.new(); vol_lbl.add_theme_font_size_override("font_size", 18); sp.add_child(vol_lbl)
+	var sl := HSlider.new(); sl.min_value = 0; sl.max_value = 100; sl.step = 5; sl.value = settings.volume; sl.custom_minimum_size = Vector2(480, 32)
+	var grab := _style(Color(1, 0.75, 0.4), Color(1, 0.85, 0.5), 10, 0)
+	sl.add_theme_stylebox_override("slider", _style(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.15), 6, 4))
+	sl.add_theme_stylebox_override("grabber_area", _style(Color(0.85, 0.5, 0.2, 0.8), Color(0.85, 0.5, 0.2), 6, 4))
+	sl.add_theme_stylebox_override("grabber_area_highlight", _style(Color(1, 0.6, 0.25, 0.9), Color(1, 0.7, 0.3), 6, 4))
+	sl.value_changed.connect(func(x): settings.volume = x; _apply_sound(); click.play())
+	sl.drag_ended.connect(func(_c): _save_settings())
+	sp.add_child(sl)
+	mute_btn = _button("", sp, Vector2(220, 50)); mute_btn.pressed.connect(func(): settings.mute = not settings.mute; _apply_sound(); _save_settings())
+	# graphics page
+	var gp := VBoxContainer.new(); gp.add_theme_constant_override("separation", 14); v.add_child(gp); opt_pages.append(gp)
+	var gl := Label.new(); gl.text = "Graphics quality"; gl.add_theme_font_size_override("font_size", 18); gp.add_child(gl)
+	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", 10); gp.add_child(gh)
+	for i in 3:
+		var b := _button(["Low", "Medium", "High"][i], gh, Vector2(150, 50)); b.pressed.connect(func(): settings.gfx = i; _apply_gfx(); _save_settings()); gfx_btns.append(b)
+	gfx_lbl = Label.new(); gfx_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; gfx_lbl.custom_minimum_size.x = 480; gfx_lbl.modulate.a = 0.8; gp.add_child(gfx_lbl)
+	var sp2 := Control.new(); sp2.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(sp2)
+	var back := _button("Back", v, Vector2(200, 50)); back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; back.pressed.connect(func(): opt_root.hide())
+	opt_root.hide(); _opt_tab(0); _apply_sound(); _apply_gfx()
+
+func open_options(): opt_root.show(); _opt_tab(0)
+
+func _opt_tab(i: int):
+	for k in opt_pages.size():
+		opt_pages[k].visible = k == i
+		opt_tabs[k].modulate = Color(1.3, 1.15, 0.85) if k == i else Color(1, 1, 1, 0.7)
+
+func _apply_sound():
+	AudioServer.set_bus_mute(0, settings.mute)
+	AudioServer.set_bus_volume_db(0, linear_to_db(settings.volume / 100.0))
+	vol_lbl.text = "Master volume: %d%%" % settings.volume
+	mute_btn.text = "Sound: Off" if settings.mute else "Sound: On"
+
+func _apply_gfx():
+	var g: int = settings.gfx
+	for i in 3: gfx_btns[i].modulate = Color(1.3, 1.15, 0.85) if i == g else Color(1, 1, 1, 0.7)
+	gfx_lbl.text = GFX_INFO[g]
+	w.set_graphics(g)
+
+func _save_settings():
+	var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(settings)); f.close()
 
 func _select(id: String, recipe: bool):
 	sel = id; sel_recipe = recipe; refresh()

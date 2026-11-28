@@ -68,7 +68,7 @@ static func _mm(parent: Node3D, mesh: Mesh, xfs: Array, mat: Material, shadows :
 	if not shadows: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi); return mi
 
-static func scatter(parent: Node3D, height: Callable, seed: int):
+static func scatter(parent: Node3D, height: Callable, seed: int) -> Array:
 	var rng := RandomNumberGenerator.new(); rng.seed = seed
 	var grass := []; var flowers := [[], []]; var pebbles := []
 	for i in 9000:
@@ -85,10 +85,16 @@ static func scatter(parent: Node3D, height: Callable, seed: int):
 		if r < 0.86: grass.append(t)
 		elif r < 0.95: flowers[rng.randi() % 2].append(t)
 		else: pebbles.append(t.scaled_local(Vector3.ONE * rng.randf_range(1.5, 3.5)))
-	_mm(parent, _blade_tuft(rng), grass, _mat(0.12, 0.5))
-	_mm(parent, _flowers(rng, [Color(1, 0.95, 0.4), Color(1, 1, 1), Color(1, 0.55, 0.2)]), flowers[0], _mat(0.08, 0.4))
-	_mm(parent, _flowers(rng, [Color(0.95, 0.45, 0.7), Color(0.65, 0.5, 1), Color(0.4, 0.7, 1)]), flowers[1], _mat(0.08, 0.4))
+	# shuffled so the graphics setting can show a fraction of each spread evenly over the map
+	for a in [grass, flowers[0], flowers[1]]:
+		for i in range(a.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1); var tmp = a[i]; a[i] = a[j]; a[j] = tmp
+	var out := []
+	out.append(_mm(parent, _blade_tuft(rng), grass, _mat(0.12, 0.5)))
+	out.append(_mm(parent, _flowers(rng, [Color(1, 0.95, 0.4), Color(1, 1, 1), Color(1, 0.55, 0.2)]), flowers[0], _mat(0.08, 0.4)))
+	out.append(_mm(parent, _flowers(rng, [Color(0.95, 0.45, 0.7), Color(0.65, 0.5, 1), Color(0.4, 0.7, 1)]), flowers[1], _mat(0.08, 0.4)))
 	_mm(parent, _cloud(rng, true), pebbles, _mat(0.0, 1.0))
+	return out
 
 static func clouds(parent: Node3D, seed: int) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new(); rng.seed = seed

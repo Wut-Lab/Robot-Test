@@ -29,6 +29,8 @@ var play_time := 0.0
 var scan_t := 0.0
 var clouds: MultiMeshInstance3D
 var dust: CPUParticles3D
+var scatter := []  # grass and flower MultiMeshes
+var gfx := 0
 const SLOTS := 16
 var crosshair: Label
 var flash: ColorRect
@@ -69,7 +71,7 @@ func _ready():
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; mi.material_override = m
 	add_child(mi); mi.create_trimesh_collision()
 	Trees.plant(self, h, 150, 70, int(seeds[3]))
-	Detail.scatter(self, h, int(seeds[3]) + 1)
+	scatter = Detail.scatter(self, h, int(seeds[3]) + 1)
 	clouds = Detail.clouds(self, int(seeds[3]) + 2)
 	_pad()
 	var cl := CanvasLayer.new(); add_child(cl)
@@ -101,8 +103,9 @@ func _ready():
 	var him := _robot("Walker", "res://walker.glb", "Right arm", -1.0, Vector3(5, 0, 5))
 	var her := _robot("Walker2", "res://fembot.glb", "Left arm", 1.0, Vector3(4, 0, 5))
 	her.leader = him; him.follower = her
-	save.apply(data); menu.boot()
 	dust = Detail.dust(self)
+	set_graphics(menu.settings.gfx)
+	save.apply(data); menu.boot()
 func _bar(cl: CanvasLayer, y: float, col: Color) -> ProgressBar:
 	var b := ProgressBar.new(); b.show_percentage = false; b.position = Vector2(20, y); b.size = Vector2(230, 28)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -268,6 +271,19 @@ func shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, hostile: bool,
 	sm.material = mat; m.mesh = sm; b.add_child(m)
 	b.vel = dir.normalized() * speed; b.dmg = dmg; b.hostile = hostile; b.shooter = shooter; b.tint = col; b.life = 3.0
 	add_child(b); b.global_position = from
+# Graphics presets: 0 Low, 1 Medium, 2 High
+func set_graphics(g: int):
+	gfx = g
+	if dust == null: return  # applied again once the world is built
+	var sun: DirectionalLight3D = $Sun
+	sun.shadow_enabled = g > 0
+	sun.directional_shadow_max_distance = [40.0, 55.0, 90.0][g]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if g == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][g], true)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if g == 2 else Viewport.MSAA_DISABLED
+	var frac: float = [0.3, 0.6, 1.0][g]
+	for mi in scatter: mi.multimesh.visible_instance_count = int(mi.multimesh.instance_count * frac)
+	dust.visible = g > 0
 func spawn_enemy(pos = null) -> Node3D:
 	var p: Vector3 = $Player.global_position
 	for i in 10:
