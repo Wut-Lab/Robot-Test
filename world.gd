@@ -20,6 +20,9 @@ var hull_bar: ProgressBar
 var banner: Label
 var craft: Node
 var crosshair: Label
+var flash: ColorRect
+var enemy_t := 30.0  # first scavenger shows up after 30 s
+const EnemyScene := preload("res://enemy.glb")
 func height(x: float, z: float) -> float:
 	# gentle hills, flat near the start, with random mountain ranges further out
 	var d := Vector2(x, z).length()
@@ -65,6 +68,8 @@ func _ready():
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.55); bg.set_corner_radius_all(12); bg.set_content_margin_all(24)
 	banner.add_theme_stylebox_override("normal", bg); cl.add_child(banner)
 	craft = load("res://craft.gd").new(); craft.name = "Craft"; add_child(craft); craft.ui(cl)
+	flash = ColorRect.new(); flash.color = Color(1, 0.1, 0.05, 0); flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(flash)
 	show_start()
 	var ch := Label.new(); ch.text = "+"; ch.set_anchors_preset(Control.PRESET_CENTER); ch.add_theme_font_size_override("font_size", 32)
 	ch.grow_horizontal = Control.GROW_DIRECTION_BOTH; ch.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -165,13 +170,42 @@ func spawn_target():
 	t.rotation.y = rng.randf() * TAU
 	t.set_meta("base_y", t.position.y); t.set_meta("phase", rng.randf() * TAU)
 	add_child(t)
-func on_bullet_hit(pos: Vector3, col: Object):
+func on_bullet_hit(pos: Vector3, col: Object, b = null):
+	if b and col.is_in_group("enemy") and not b.hostile: col.hurt(b.dmg)
+	if b and b.hostile and col == $Player and state == "playing": $Player.damage(b.dmg)
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
 	sfx("boom", pos, 0.0 if col.is_in_group("target") else -8.0)
 	if col.is_in_group("target") and state == "playing":
 		boom(col.global_position, 1.0); sfx("ding", null, -4)
 		add_res({"wood": rng.randi_range(2, 4), "stone": rng.randi_range(1, 3), "ore": rng.randi_range(0, 1), "scrap": rng.randi_range(1, 2)}, col.global_position + Vector3.UP * 1.2)
 		col.queue_free()
+func hit_flash():
+	flash.color.a = 0.35; create_tween().tween_property(flash, "color:a", 0.0, 0.4)
+# A plain glowing bolt, used by enemies and turrets.
+func shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, hostile: bool, shooter: RID, col: Color):
+	var b := Node3D.new(); b.set_script(load("res://bullet.gd"))
+	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.16; sm.height = 0.32; sm.radial_segments = 8; sm.rings = 4
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.albedo_color = col
+	sm.material = mat; m.mesh = sm; b.add_child(m)
+	b.vel = dir.normalized() * speed; b.dmg = dmg; b.hostile = hostile; b.shooter = shooter; b.tint = col; b.life = 3.0
+	add_child(b); b.global_position = from
+func spawn_enemy():
+	var p: Vector3 = $Player.global_position
+	for i in 10:
+		var at := p + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(45, 70)
+		if Vector2(at.x, at.z).length() > 100: continue
+		var e := CharacterBody3D.new(); e.set_script(load("res://enemy.gd")); e.collision_layer = 2
+		var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = 0.8; cs.shape = sh; e.add_child(cs)
+		var m: Node3D = EnemyScene.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * 1.3; e.add_child(m)
+		e.position = Vector3(at.x, height(at.x, at.z) + 6, at.z); add_child(e); return
+# Scrap chunks bounce out and get pulled into the drone when it flies close.
+func drop_scrap(pos: Vector3, n: int):
+	for i in n:
+		var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.35, 0.2, 0.3)
+		var mat := StandardMaterial3D.new(); mat.albedo_color = RES_COL["scrap"]; mat.metallic = 0.6; mat.emission_enabled = true; mat.emission = RES_COL["scrap"] * 0.4
+		bm.material = mat; m.mesh = bm; m.add_to_group("pickup"); add_child(m); m.global_position = pos
+		var land := pos + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)); land.y = height(land.x, land.z) + 0.4
+		m.create_tween().tween_property(m, "global_position", land, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 func boom(pos: Vector3, s: float):
 	var m := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.6, 0.15); mat.emission_enabled = true; mat.emission = Color(1, 0.5, 0.1)
@@ -180,7 +214,7 @@ func boom(pos: Vector3, s: float):
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3.ONE * 3.0 * s, 0.35)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35); tw.chain().tween_callback(m.queue_free)
 func show_start():
-	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies.\nLand on the glowing pad to recharge and store what you carry.\n\n"
+	var t := "DRONE SURVIVOR\nGather resources and keep your drone charged.\nPop the 5 balloons for starter supplies. Shoot scavenger drones for scrap.\nLand on the glowing pad to recharge and store what you carry.\n\n"
 	if touch: t += "Left thumb: move   •   Right thumb: drag to aim\nHold FIRE to shoot   •   Hold COLLECT on trees and rocks   •   CRAFT: build menu\n▲ ▼ fly up / down\n\nTap to start"
 	else: t += "WASD: move   •   Mouse: aim   •   Left click: fire\nHold right click on trees and rocks to collect   •   C: craft\nSpace: fly up   •   Shift: fly down   •   Esc: pause\n\nClick to start"
 	banner.text = t; banner.show()
@@ -190,6 +224,18 @@ func _unhandled_input(e):
 	if state == "start": state = "playing"; banner.hide(); $Player.firing = false; $Player.cooldown = 0.3
 	elif state == "paused": state = "playing"; banner.hide(); $Player.firing = false
 func _process(d):
+	var pl: Node3D = $Player
+	for m in get_tree().get_nodes_in_group("pickup"):
+		m.rotation.y += d * 2.0
+		var dist: float = m.global_position.distance_to(pl.global_position)
+		if dist < 1.5:
+			add_res({"scrap": 1}, m.global_position + Vector3.UP); sfx("ding", null, -8); m.queue_free()
+		elif dist < 7.0: m.global_position = m.global_position.move_toward(pl.global_position, d * 12.0)
+	if state == "playing":
+		enemy_t -= d
+		if enemy_t <= 0:
+			enemy_t = 35.0
+			if get_tree().get_nodes_in_group("enemy").size() < 3: spawn_enemy()
 	for c in get_tree().get_nodes_in_group("target"):
 		c.rotation.y += d * 0.3
 	free_t = free_t + d if (not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED) else 0.0

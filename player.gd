@@ -59,7 +59,7 @@ var craft_btn: Control
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
 func damage(n: float):
-	hull -= n
+	hull -= n; get_parent().hit_flash(); get_parent().sfx("boom", global_position, -6)
 	if hull <= 0: get_parent().drone_lost()
 var up_btn: Control
 var down_btn: Control
@@ -87,7 +87,7 @@ func fire():
 	var aim: Vector3 = hit.position if hit else o + f * 150
 	if w.touch:
 		var best := cos(deg_to_rad(7.0))
-		for t in get_tree().get_nodes_in_group("target"):
+		for t in get_tree().get_nodes_in_group("target") + get_tree().get_nodes_in_group("enemy"):
 			var to: Vector3 = t.global_position - o
 			if to.length() < 90 and f.dot(to.normalized()) > best: best = f.dot(to.normalized()); aim = t.global_position
 	var muzzle: Vector3 = model.find_child("Muzzle brake", true, false).global_position

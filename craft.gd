@@ -5,8 +5,9 @@ const RECIPES := {
 	"pillar": {"name": "Stone Pillar", "cost": {"stone": 5}, "scene": preload("res://pillar.glb")},
 	"floor": {"name": "Wooden Floor", "cost": {"wood": 4}, "scene": preload("res://floor.glb")},
 	"roof": {"name": "Wooden Roof", "cost": {"wood": 4}, "scene": preload("res://roof.glb"), "roof": true},
+	"turret": {"name": "Simple Turret", "cost": {"scrap": 3, "ore": 3}, "scene": preload("res://turret.glb"), "script": "res://turret.gd"},
 }
-var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0}
+var kit := {"wall": 0, "pillar": 0, "floor": 0, "roof": 0, "turret": 0}
 var placing := ""
 var rot := 0.0
 var valid := false
@@ -20,11 +21,13 @@ var rows := {}
 
 func _ready():
 	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	built_mat.vertex_color_use_as_albedo = true; built_mat.roughness = 0.85
+	built_mat.vertex_color_use_as_albedo = true; built_mat.roughness = 0.85; built_mat.albedo_color = Color(1.6, 1.6, 1.6)  # Polyforge colours read dark under this sun
 	for id in RECIPES:
 		var m: Node3D = RECIPES[id].scene.instantiate(); add_child(m)
-		var mi: MeshInstance3D = m.find_children("*", "MeshInstance3D", true, false)[0]
-		boxes[id] = mi.global_transform * mi.get_aabb(); m.queue_free()
+		var box = null
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			var bb: AABB = mi.global_transform * mi.get_aabb(); box = bb if box == null else box.merge(bb)
+		boxes[id] = box; m.queue_free()
 
 func ui(cl: CanvasLayer):
 	panel = PanelContainer.new()
@@ -140,6 +143,8 @@ func place():
 	var m: Node3D = RECIPES[id].scene.instantiate(); body.add_child(m)
 	for mi in m.find_children("*", "MeshInstance3D", true, false): mi.material_override = built_mat
 	body.transform = ghost.global_transform; w.add_child(body)
+	if RECIPES[id].has("script"):
+		var s := Node3D.new(); s.set_script(load(RECIPES[id].script)); body.add_child(s)
 	w.sfx("step", body.position, 0.0)
 	kit[id] -= 1
 	if kit[id] <= 0: cancel()
