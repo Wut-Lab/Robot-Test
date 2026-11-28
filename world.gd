@@ -173,6 +173,7 @@ func spawn_target():
 func on_bullet_hit(pos: Vector3, col: Object, b = null):
 	if b and col.is_in_group("enemy") and not b.hostile: col.hurt(b.dmg)
 	if b and b.hostile and col == $Player and state == "playing": $Player.damage(b.dmg)
+	if b and b.hostile and col.is_in_group("defense") and state == "playing": col.get_meta("ctl").hurt(b.dmg)
 	boom(pos, 0.6 if col.is_in_group("target") else 0.25)
 	sfx("boom", pos, 0.0 if col.is_in_group("target") else -8.0)
 	if col.is_in_group("target") and state == "playing":

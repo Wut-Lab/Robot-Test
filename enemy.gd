@@ -1,5 +1,5 @@
 extends CharacterBody3D
-# Scavenger drone: wanders, then circles the player and fires slow red bolts. Weak: 2 hits.
+# Scavenger drone: wanders, then circles the nearest of the player or a defense (turret) and fires slow red bolts. Weak: 2 hits.
 var hp := 2.0
 var cd := 2.5
 var t := 0.0
@@ -20,7 +20,12 @@ func _pick(): goal = global_position + Vector3(randf_range(-20, 20), 0, randf_ra
 func _physics_process(d):
 	if w.state != "playing": velocity = Vector3.ZERO; return
 	t += d
+	# target the closest of the player and any defenses
 	var p: Node3D = w.get_node("Player")
+	var aim_at := p.global_position + Vector3.UP * 0.8
+	for dfn in get_tree().get_nodes_in_group("defense"):
+		if dfn.global_position.distance_to(global_position) < p.global_position.distance_to(global_position):
+			p = dfn; aim_at = dfn.global_position + Vector3.UP * 1.3
 	var to_p := p.global_position - global_position
 	var target: Vector3; var face := to_p
 	if to_p.length() < 32.0:
@@ -31,7 +36,7 @@ func _physics_process(d):
 		if cd <= 0 and to_p.length() < 26.0:
 			cd = randf_range(2.2, 3.2)
 			var eye: Vector3 = model.global_position + model.global_basis.z * 0.7
-			w.shoot(eye, p.global_position + Vector3.UP * 0.8 - eye, 20.0, 6.0, true, get_rid(), Color(1, 0.15, 0.1))
+			w.shoot(eye, aim_at - eye, 20.0, 6.0, true, get_rid(), Color(1, 0.15, 0.1))
 			w.sfx("shoot", global_position, -12)
 	else:
 		if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 2.0: _pick()

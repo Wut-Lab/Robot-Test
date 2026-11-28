@@ -3,9 +3,20 @@ extends Node3D
 const RANGE := 22.0
 var head: Node3D
 var cd := 0.5
+var hp := 30.0  # scavenger bolts do 6, so 5 hits
 @onready var w = get_tree().current_scene
 
-func _ready(): head = get_parent().find_child("Head", true, false)
+func _ready():
+	head = get_parent().find_child("Head", true, false)
+	get_parent().add_to_group("defense"); get_parent().set_meta("ctl", self)
+
+func hurt(n: float):
+	hp -= n
+	head.scale = Vector3.ONE * 1.15; create_tween().tween_property(head, "scale", Vector3.ONE, 0.2)
+	if hp <= 0:
+		var b: Node3D = get_parent()
+		w.boom(b.global_position + Vector3.UP, 1.6); w.sfx("boom", b.global_position); w.toast("A turret was destroyed!")
+		b.queue_free()
 
 func _physics_process(d):
 	if w.state != "playing" or head == null: return
