@@ -38,11 +38,14 @@ func drop(pos: Vector3, id: String, n: int, bounce := true, life := 0.0) -> void
 			"copper":
 				var tm := TorusMesh.new(); tm.inner_radius = 0.1; tm.outer_radius = 0.2; tm.rings = 10; tm.ring_segments = 5
 				m.mesh = tm; mat.albedo_color = Inventory.COLORS.copper; mat.metallic = 0.8; mat.roughness = 0.3; m.rotation.x = 0.6
+			"core":  # the dragon's furnace heart: a big glowing gem
+				var sm := SphereMesh.new(); sm.radius = 0.3; sm.height = 0.6; sm.radial_segments = 6; sm.rings = 3
+				m.mesh = sm; mat.albedo_color = Inventory.COLORS.core; mat.metallic = 0.6
 			"repair":
 				var bm := BoxMesh.new(); bm.size = Vector3(0.4, 0.26, 0.3); m.mesh = bm; mat.albedo_color = Color(0.35, 1, 0.5)
 			_:  # scrap
 				var bm := BoxMesh.new(); bm.size = Vector3(0.35, 0.2, 0.3); m.mesh = bm; mat.albedo_color = Inventory.COLORS.scrap; mat.metallic = 0.6
-		mat.emission_enabled = true; mat.emission = mat.albedo_color * (0.8 if id in Inventory.USABLE else 0.4)
+		mat.emission_enabled = true; mat.emission = mat.albedo_color * (1.5 if id == "core" else 0.8 if id in Inventory.USABLE else 0.4)
 		m.material_override = mat; m.set_meta("id", id); m.add_to_group("pickup"); w.add_child(m); m.global_position = pos
 		if life > 0: m.set_meta("life", life)
 		if not bounce: continue

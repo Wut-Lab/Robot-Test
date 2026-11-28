@@ -5,7 +5,35 @@ extends Node
 
 const SFX_DIR := "res://assets/audio/%s.wav"
 
+var shake_amt := 0.0
+var shake_t := 0.0
+
 @onready var w: World = get_parent()
+
+
+## Shakes the camera by up to amt metres for secs seconds (fading out).
+func shake(amt: float, secs: float) -> void:
+	shake_amt = maxf(shake_amt, amt); shake_t = maxf(shake_t, secs)
+
+
+func _process(d: float) -> void:
+	if shake_t <= 0: return
+	var cam := get_viewport().get_camera_3d()
+	shake_t -= d
+	var k := shake_amt * clampf(shake_t, 0.0, 1.0)
+	if shake_t <= 0: k = 0.0; shake_amt = 0.0
+	if cam: cam.h_offset = randf_range(-k, k); cam.v_offset = randf_range(-k, k)
+
+
+## A pale ring of air that blasts outward (the dragon's wing beat).
+func gust(pos: Vector3) -> void:
+	var m := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.8; tm.outer_radius = 1.0; tm.rings = 24; tm.ring_segments = 4
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.9, 0.95, 1, 0.5); mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tm.material = mat; m.mesh = tm; w.add_child(m); m.global_position = pos; m.scale = Vector3(1, 0.4, 1)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(m, "scale", Vector3(12, 1.5, 12), 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.6); tw.chain().tween_callback(m.queue_free)
 
 
 ## Plays assets/audio/<name>.wav on the Effects bus; positional when pos is a Vector3.

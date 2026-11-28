@@ -9,7 +9,7 @@ Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") write
 | `scenes/` | `main.tscn`: the only scene (World root, Player, sun, sky). |
 | `scripts/world/` | `World` (scene root and game state), `Terrain`, `Trees`, `Scenery` (grass, clouds, dust), `CompanionRobot`. |
 | `scripts/player/` | `Player`: the drone's flight, cannon, collector beam, battery, hull and touch controls. |
-| `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, and `EnemySpawner`. |
+| `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, the rare `ScrapDragon` flyby (its own timer in `EnemySpawner`), and `EnemySpawner`. |
 | `scripts/combat/` | `Combat` (spawns shots, resolves hits) and `Projectile`. |
 | `scripts/building/` | `Crafting` (recipes, kit, placing pieces) and `DefenseTurret`. |
 | `scripts/systems/` | `Inventory`, `Loot`, `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects). |
@@ -28,6 +28,7 @@ w.fx.sfx("pop")                         # sound effect
 w.hud.toast("Game saved")               # message line
 w.inventory.add({"wood": 2}, pos)       # resources
 w.enemies.spawn(pos, "crab")            # enemies
+w.enemies.spawn_dragon()                # a Scrap Dragon flyby past the drone
 w.terrain.height(x, z)                  # ground height
 ```
 
@@ -35,7 +36,7 @@ Game state is `World.state`: `"start"` (title screen or click to continue), `"pl
 
 ## Saves
 
-`SaveSystem` keeps five slots in `user://save_N.json`. A save stores the world seeds (the terrain and trees regrow from them) plus what changed: resources taken, pieces built, inventory, kit, quick bar, balloons, nearby enemies, and loot on the ground. Settings live in `user://settings.json` (`OptionsMenu`).
+`SaveSystem` keeps five slots in `user://save_N.json`. A save stores the world seeds (the terrain and trees regrow from them) plus what changed: resources taken, pieces built, inventory, kit, quick bar, balloons, nearby enemies (not the dragon, only its timer), and loot on the ground. Settings live in `user://settings.json` (`OptionsMenu`).
 
 ## Testing
 

@@ -2,12 +2,20 @@ class_name EnemySpawner
 extends Node
 ## Spawns enemies out of sight around the drone on a timer, up to MAX_ALIVE at once.
 ## Each kind has a script, a Polyforge model, hit spheres and a spawn weight.
+## The Scrap Dragon is separate: a rare flyby on its own timer (DRAGON_FIRST, then every 8-12 minutes).
 
 const MAX_ALIVE := 3
 const INTERVAL := 35.0
 const FIRST_DELAY := 30.0
 const MODEL_SCALE := 1.3
 const BoulderScene := preload("res://assets/models/boulder.glb")
+const DRAGON_FIRST := 300.0
+const DRAGON_GAP := Vector2(480.0, 720.0)
+const DragonScript := preload("res://scripts/enemies/scrap_dragon.gd")
+const DragonModel := preload("res://assets/models/scrap_dragon.glb")
+# dragon hit shapes in model units: spheres [centre, radius] for body, hips, neck and head; boxes [centre, size] for the wings
+const DRAGON_HITS := [[Vector3(0, 0.1, 0.25), 0.85], [Vector3(0, 0.05, -0.95), 0.65], [Vector3(0, 0.7, 1.9), 0.45], [Vector3(0, 1.15, 3.2), 0.55]]
+const DRAGON_WINGS := [[Vector3(2.6, 0.85, -0.5), Vector3(3.6, 0.5, 2.4)], [Vector3(-2.6, 0.85, -0.5), Vector3(3.6, 0.5, 2.4)]]
 # kind: script, model, hit spheres [centre, radius], spawn weight (scavengers are the most common)
 const KINDS := {
 	"scav": {"script": preload("res://scripts/enemies/scavenger.gd"), "model": preload("res://assets/models/scavenger.glb"),
@@ -19,6 +27,8 @@ const KINDS := {
 }
 
 var timer := FIRST_DELAY  # seconds until the next spawn attempt (saved)
+var dragon_t := DRAGON_FIRST  # seconds until the next dragon flyby (saved)
+var dragon: ScrapDragon
 
 @onready var w: World = get_parent()
 
@@ -28,7 +38,23 @@ func _process(d: float) -> void:
 	timer -= d
 	if timer <= 0:
 		timer = INTERVAL
-		if get_tree().get_nodes_in_group("enemy").size() < MAX_ALIVE: spawn()
+		if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind != "dragon").size() < MAX_ALIVE: spawn()
+	dragon_t -= d
+	if dragon_t <= 0:
+		dragon_t = randf_range(DRAGON_GAP.x, DRAGON_GAP.y)
+		if not is_instance_valid(dragon): spawn_dragon()
+
+
+## Sends the Scrap Dragon on a flyby past the drone.
+func spawn_dragon() -> ScrapDragon:
+	var e: ScrapDragon = DragonScript.new(); e.collision_layer = 2
+	var m: Node3D = DragonModel.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * ScrapDragon.SCALE; e.add_child(m)
+	for h in DRAGON_HITS:
+		var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = h[1] * ScrapDragon.SCALE; cs.shape = sh; cs.position = h[0] * ScrapDragon.SCALE; e.add_child(cs)
+	for h in DRAGON_WINGS:
+		var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = h[1] * ScrapDragon.SCALE; cs.shape = sh; cs.position = h[0] * ScrapDragon.SCALE; e.add_child(cs)
+	w.add_child(e); e.begin_pass(); dragon = e
+	return e
 
 
 func _random_kind() -> String:

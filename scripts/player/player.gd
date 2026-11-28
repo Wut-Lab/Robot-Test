@@ -28,6 +28,7 @@ var firing := false
 var cooldown := 0.0
 var look_yaw := 0.0
 var look_pitch := 0.0
+var push := Vector3.ZERO  # knock-back (e.g. the dragon's wing beat), fades out
 
 # parts
 var anim: AnimationPlayer
@@ -85,6 +86,10 @@ func _ready() -> void:
 
 # ---- health ----
 
+## Knocks the drone along v (metres per second), fading over about a second.
+func shove(v: Vector3) -> void: push += v
+
+
 func damage(n: float) -> void:
 	hull -= n; w.hud.hit_flash(); w.fx.sfx("boom", global_position, -6)
 	if hull <= 0: w.drone_lost()
@@ -124,7 +129,8 @@ func _physics_process(d: float) -> void:
 	elif w.state == "playing":
 		battery = maxf(0.0, battery - (0.12 + 0.5 * amt + 0.4 * absf(v) + (2.5 if beaming else 0.0)) * d)
 	hum.pitch_scale = lerpf(hum.pitch_scale, (1.0 + 0.3 * amt + 0.2 * absf(v) + (0.35 if beaming else 0.0)) * (0.6 if battery <= 0 else 1.0), 4 * d)
-	if global_position.y > World.CAP - 2 and v > 0: velocity.y = 0  # height cap
+	velocity += push; push = push.move_toward(Vector3.ZERO, 16.0 * d)
+	if global_position.y > World.CAP - 2 and velocity.y > 0: velocity.y = 0  # height cap
 	move_and_slide()
 	if global_position.y > World.CAP: global_position.y = World.CAP
 	var hp := Vector2(global_position.x, global_position.z)

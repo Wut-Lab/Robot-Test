@@ -33,6 +33,17 @@ func rock(from: Vector3, at: Vector3, shooter: RID) -> void:
 	w.add_child(b); b.global_position = from
 
 
+## A shard of hot scrap from the Scrap Dragon's blast: a tumbling glowing chunk.
+func shard(from: Vector3, dir: Vector3, speed: float, dmg: float, shooter: RID) -> void:
+	var b: Projectile = ProjectileScript.new()
+	var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.32, 0.12, 0.24)
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.55, 0.3, 0.18); mat.emission_enabled = true; mat.emission = Color(1, 0.4, 0.05); mat.emission_energy_multiplier = 1.5
+	bm.material = mat; m.mesh = bm; b.add_child(m)
+	b.vel = dir.normalized() * speed; b.dmg = dmg; b.hostile = true; b.shooter = shooter; b.tint = Color(1, 0.45, 0.1); b.life = 2.5
+	b.spin = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+	w.add_child(b); b.global_position = from
+
+
 ## Called by a projectile when its ray hits col at pos.
 func on_hit(pos: Vector3, col: Object, b: Projectile) -> void:
 	var playing := w.state == "playing"

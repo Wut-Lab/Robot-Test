@@ -155,7 +155,47 @@ func _process(_d):
 			ok("load: enemy kinds", "crab" in kinds, kinds)
 			w.title.play(); w.enemies.timer = 9999
 			for e in w.get_tree().get_nodes_in_group("enemy"): e.queue_free()
+			step = 20; t0 = Time.get_ticks_msec()
+		20:  # the Scrap Dragon's flyby
+			if el() < 200: return false
+			p.hull = 100.0; notes.seen = {}; notes.push = 0.0
+			var dr: ScrapDragon = w.enemies.spawn_dragon(); dr.s = -45.0; notes.dr = dr
+			ok("dragon spawns on a flyby", dr.mode == "pass" and dr.hp == ScrapDragon.MAX_HP)
 			next()
+		21:
+			var dr = notes.dr
+			if is_instance_valid(dr):
+				for k in ["roared", "blasted", "gusted"]: if dr.get(k): notes.seen[k] = true
+				if w.hud.alert_on: notes.seen.alert = true
+				notes.push = maxf(notes.push, p.push.length())
+				return false
+			ok("flyby: roar + warning, scrap blast, wing beat", notes.seen.size() == 4, notes.seen.keys())
+			ok("wing beat shoves the drone", notes.push > 5.0, notes.push)
+			ok("left alone, it flies off", w.enemies.get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind == "dragon").is_empty())
+			var d2: ScrapDragon = w.enemies.spawn_dragon(); d2.s = -30.0; d2.global_position = d2._pass_point(); notes.dr = d2
+			d2.hurt(1.0)
+			ok("shooting it starts a fight", d2.mode == "fight" and d2.hp == ScrapDragon.MAX_HP - 1.0)
+			next()
+		22:
+			if el() < 2500: return false
+			var dr = notes.dr
+			ok("boss bar while it fights", w.hud.boss_bar.visible and is_instance_valid(dr) and dr.mode == "fight", dr.mode if is_instance_valid(dr) else "gone")
+			w.save.write(true)
+			var sv: Dictionary = Save.peek(4)
+			ok("a flyby isn't saved, its timer is", sv.has("dragon_t") and sv.enemies.filter(func(e): return e[4] == "dragon").is_empty())
+			for m in w.get_tree().get_nodes_in_group("pickup"): m.queue_free()
+			p.global_position += Vector3.UP * 30.0  # out of magnet range while the loot lands
+			dr.hurt(999.0)
+			next()
+		23:
+			if el() < 1500: return false
+			var ids := {}
+			for m in w.get_tree().get_nodes_in_group("pickup"): ids[m.get_meta("id")] = ids.get(m.get_meta("id"), 0) + 1
+			ok("dragon loot: 6-10 scrap, 3-5 copper, 3-5 ore, battery, repair kit, Dragon Core",
+				ids.get("scrap", 0) >= 6 and ids.get("copper", 0) >= 3 and ids.get("ore", 0) >= 3 and ids.get("battery", 0) == 1 and ids.get("repair", 0) == 1 and ids.get("core", 0) == 1, ids)
+			ok("boss bar gone", not w.hud.boss_bar.visible)
+			p.global_position -= Vector3.UP * 30.0
+			step = 12; t0 = Time.get_ticks_msec()
 		12:  # game over and replay
 			p.damage(999); ok("game over", w.state == "over")
 			next()

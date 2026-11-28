@@ -22,6 +22,11 @@ func _draw():
 			draw_circle(c, s * 0.24, Color(0.55, 0.75, 0.9)); draw_circle(c, s * 0.1, Color(0.15, 0.2, 0.25))
 		"copper":  # a coil of copper wire
 			for i in 3: draw_arc(c + Vector2(s * (-0.12 + i * 0.12), 0), s * 0.2, 0, TAU, 16, Color(0.95, 0.5, 0.35) if i % 2 == 0 else Color(1, 0.68, 0.5), s * 0.06)
+		"core":  # the Dragon Core: a glowing furnace gem in a dark cage
+			var gem := PackedVector2Array([Vector2(0.5, 0.16), Vector2(0.78, 0.42), Vector2(0.5, 0.86), Vector2(0.22, 0.42)]) * Transform2D().scaled(Vector2(s, s))
+			draw_colored_polygon(gem, Color(1, 0.5, 0.12))
+			draw_colored_polygon(PackedVector2Array([Vector2(0.5, 0.16), Vector2(0.6, 0.42), Vector2(0.5, 0.6), Vector2(0.4, 0.42)]) * Transform2D().scaled(Vector2(s, s)), Color(1, 0.85, 0.4))
+			draw_polyline(gem + PackedVector2Array([gem[0]]), Color(0.25, 0.15, 0.12), s * 0.05)
 		"port":  # the charging deck with its glowing ring
 			draw_circle(c + Vector2(0, s * 0.06), s * 0.38, Color(0.25, 0.27, 0.32)); draw_arc(c + Vector2(0, s * 0.06), s * 0.25, 0, TAU, 24, Color(0.3, 0.9, 1), s * 0.06)
 			for x in [0.16, 0.84]: draw_rect(Rect2(s * (x - 0.05), s * 0.16, s * 0.1, s * 0.3), Color(0.95, 0.5, 0.35))

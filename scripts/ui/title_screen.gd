@@ -3,7 +3,7 @@ extends Node
 ## Main menu over the live world: Play (choose one of the save slots), How to Play and Options.
 ## Picking a slot reloads the scene with that slot; boot() then starts play or shows the title.
 
-const HOW_TO := "Gather resources and keep your drone charged. Mine trees, rocks and scrap piles (the only source of copper) with the collector beam. Pop the 5 balloons for starter supplies and shoot enemies for loot: scavenger drones drop scrap, Walking Turrets drop ore and Rock Rollers drop stone. Any of them may drop a Battery Pack or a Repair Kit. Craft Repair Kits to mend your hull, or land on your Charging Port (home, marked by a light beacon) to recharge, slowly repair and store what you carry. Build a new Charging Port to move home.\n\n"
+const HOW_TO := "Gather resources and keep your drone charged. Mine trees, rocks and scrap piles (the only source of copper) with the collector beam. Pop the 5 balloons for starter supplies and shoot enemies for loot: scavenger drones drop scrap, Walking Turrets drop ore and Rock Rollers drop stone. Any of them may drop a Battery Pack or a Repair Kit. Craft Repair Kits to mend your hull, or land on your Charging Port (home, marked by a light beacon) to recharge, slowly repair and store what you carry. Build a new Charging Port to move home. Beware the Scrap Dragon: now and then it sweeps past. Leave it be and it flies off; shoot it and it fights, but it carries a rare Dragon Core.\n\n"
 
 var root: Control
 var help: PanelContainer

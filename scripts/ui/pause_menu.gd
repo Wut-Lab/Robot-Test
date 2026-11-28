@@ -114,7 +114,8 @@ func refresh() -> void:
 		ic.queue_redraw()
 	cap_lbl.text = "Carrying %d / %d slots" % [slots.size(), Inventory.SLOTS]
 	var parts := []
-	for k in inv.stored: parts.append("%s %d" % [k.capitalize(), inv.stored[k]])
+	for k in inv.stored:
+		if k != "core" or inv.stored[k] > 0: parts.append("%s %d" % [inv.label(k), inv.stored[k]])
 	base_lbl.text = "Stored at base:  " + "   ".join(parts)
 	for b in cgrid.get_children():
 		var id: String = b.get_meta("id")
@@ -126,8 +127,8 @@ func refresh() -> void:
 		sel = ""; name_lbl.text = "Select an item or a recipe"; desc_lbl.text = "Crafting uses resources stored at base first, then what you carry."
 		act_btn.hide(); qb_btn.hide(); return
 	var r: Dictionary = Crafting.RECIPES.get(sel, {})
-	name_lbl.text = r.get("name", sel.capitalize()) + ("" if sel_recipe else "  x%d" % inv.count(sel))
-	desc_lbl.text = r.get("desc", "Raw resource. Land on the pad to store it at base.")
+	name_lbl.text = r.get("name", inv.label(sel)) + ("" if sel_recipe else "  x%d" % inv.count(sel))
+	desc_lbl.text = r.get("desc", "The Scrap Dragon's furnace heart. Rare: keep it safe for something special." if sel == "core" else "Raw resource. Land on the pad to store it at base.")
 	act_btn.show(); act_btn.disabled = false
 	qb_btn.visible = not sel_recipe and cr.kit.has(sel)
 	qb_btn.text = "Remove from Quick Bar" if w.qbar.has(sel) else "Add to Quick Bar"

@@ -12,6 +12,8 @@ var banner: Label         # centre panel, e.g. "Slot 1 loaded / Click to continu
 var crosshair: Label
 var flash: ColorRect
 var toast_t := 0.0
+var alert_on := false     # the message line is a red warning
+var boss_bar: ProgressBar  # the Scrap Dragon's health while it fights
 
 @onready var w: World = get_parent()
 
@@ -25,6 +27,9 @@ func _ready() -> void:
 	inv_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; inv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	inv_lbl.offset_right = -20; inv_lbl.offset_top = 12; add_child(inv_lbl)
 	bat_bar = _bar(14, Color(0.3, 0.85, 1.0)); hull_bar = _bar(48, Color(0.95, 0.45, 0.3))
+	boss_bar = _bar(0, Color(0.95, 0.35, 0.1)); boss_bar.size = Vector2(380, 24); boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bar.offset_left = -190; boss_bar.offset_right = 190; boss_bar.offset_top = 72; boss_bar.offset_bottom = 96
+	boss_bar.get_node("L").text = "SCRAP DRAGON"; boss_bar.hide()
 	banner = message.duplicate(); banner.set_anchors_preset(Control.PRESET_CENTER); banner.position = Vector2.ZERO
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
@@ -55,7 +60,12 @@ func _bar(y: float, col: Color) -> ProgressBar:
 
 ## Shows a message for a few seconds.
 func toast(t: String, secs := 2.5) -> void:
-	message.text = t; toast_t = secs
+	message.text = t; toast_t = secs; alert_on = false
+
+
+## A big flashing red warning.
+func alert(t: String, secs := 3.0) -> void:
+	toast(t, secs); alert_on = true
 
 
 ## A toast for "can't do that", with a buzz.
@@ -77,7 +87,14 @@ func _process(d: float) -> void:
 	hull_bar.get_node("L").text = "HULL %d%%" % roundi(p.hull / p.max_hull * 100)
 	bat_bar.modulate.a = 1.0 if bf > 0.2 or p.charging else 0.5 + 0.5 * absf(sin(Time.get_ticks_msec() * 0.008))
 	# the message line falls back to placement help and battery warnings once a toast has expired
+	var dr = w.enemies.dragon
+	boss_bar.visible = playing and is_instance_valid(dr) and dr.mode == "fight"
+	if boss_bar.visible: boss_bar.value = dr.hp / ScrapDragon.MAX_HP * 100
+	message.position.y = 104 if boss_bar.visible else 76
 	toast_t -= d
+	if toast_t <= 0: alert_on = false
+	message.add_theme_font_size_override("font_size", 40 if alert_on else 24)
+	message.modulate = Color(1, 0.3, 0.2) if alert_on and fmod(toast_t, 0.4) > 0.12 else (Color(1, 0.6, 0.5) if alert_on else Color.WHITE)
 	if toast_t <= 0:
 		var cr: Crafting = w.craft
 		message.text = ""

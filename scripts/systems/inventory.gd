@@ -1,18 +1,18 @@
 class_name Inventory
 extends Node
 ## What the drone carries and what is stored at the base pad.
-## Raw resources (wood, stone, ore, scrap) live here; crafted items live in Crafting.kit, but both share
+## Raw resources (wood, stone, ore, scrap, copper and the rare Dragon Core) live here; crafted items live in Crafting.kit, but both share
 ## the drone's SLOTS inventory slots, so stack and room maths covers both.
 
 const SLOTS := 16
 const RESOURCE_STACK := 25
-const COLORS := {"wood": Color(0.85, 0.6, 0.3), "stone": Color(0.8, 0.8, 0.82), "ore": Color(1, 0.6, 0.15), "scrap": Color(0.6, 0.85, 1), "copper": Color(0.95, 0.5, 0.4)}
+const COLORS := {"wood": Color(0.85, 0.6, 0.3), "stone": Color(0.8, 0.8, 0.82), "ore": Color(1, 0.6, 0.15), "scrap": Color(0.6, 0.85, 1), "copper": Color(0.95, 0.5, 0.4), "core": Color(1, 0.5, 0.12)}
 const USABLE := ["battery", "repair"]  # kit items you use up rather than place
 const BATTERY_PACK_CHARGE := 20.0
 const REPAIR_KIT_HULL := 20.0
 
-var carried := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0}
-var stored := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0}
+var carried := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0, "core": 0}
+var stored := {"wood": 0, "stone": 0, "ore": 0, "scrap": 0, "copper": 0, "core": 0}
 
 @onready var w: World = get_parent()
 
@@ -22,6 +22,9 @@ func is_resource(id: String) -> bool: return carried.has(id)
 
 ## How many of id the drone holds (a resource or a crafted item).
 func count(id: String) -> int: return carried[id] if is_resource(id) else w.craft.kit[id]
+
+
+func label(id: String) -> String: return "Dragon Core" if id == "core" else id.capitalize()
 
 
 func stack(id: String) -> int:
@@ -52,7 +55,7 @@ func add(give: Dictionary, pos: Vector3) -> void:
 		var n: int = mini(give[k], room(k))
 		if n < give[k]: full = true
 		if n <= 0: continue
-		carried[k] += n; parts.append("+%d %s" % [n, k])
+		carried[k] += n; parts.append("+%d %s" % [n, label(k) if k == "core" else k])
 	if full: w.hud.deny("Inventory full! Store resources at the pad", 2.5)
 	w.fx.float_text(pos, "  ".join(parts), COLORS[give.keys()[0]])
 
@@ -100,7 +103,9 @@ func use_repair() -> void:
 ## Text for the HUD's top-right readout.
 func readout() -> String:
 	var t := ""
-	for k in carried: t += "%s %d   (base %d)\n" % [k.capitalize(), carried[k], stored[k]]
+	for k in carried:
+		if k == "core" and carried[k] + stored[k] == 0: continue  # only listed once you have one
+		t += "%s %d   (base %d)\n" % [label(k), carried[k], stored[k]]
 	for id in w.craft.kit:
 		if w.craft.kit[id] > 0:
 			var key: String = {"battery": "  [B]", "repair": "  [H]"}.get(id, "") if not w.touch else ""
