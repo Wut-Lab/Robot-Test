@@ -2,12 +2,15 @@ class_name EnemySpawner
 extends Node
 ## Spawns enemies out of sight around the drone on a timer, up to MAX_ALIVE at once.
 ## Each kind has a script, a Polyforge model, hit spheres and a spawn weight.
+## Spark Moths come only at night, in swarms of 3-5 (MOTH_INTERVAL), and don't count towards MAX_ALIVE.
 ## The Scrap Dragon is separate: a rare flyby on its own timer (DRAGON_FIRST, then every 8-12 minutes).
 
 const MAX_ALIVE := 3
 const INTERVAL := 35.0
 const NIGHT_MAX := 5          # at night more machines are out, and they come faster
 const NIGHT_INTERVAL := 18.0
+const MOTH_INTERVAL := 30.0   # seconds between Spark Moth swarms at night
+const MOTH_MAX := 8
 const FIRST_DELAY := 30.0
 const MODEL_SCALE := 1.3
 const BoulderScene := preload("res://assets/models/boulder.glb")
@@ -26,11 +29,14 @@ const KINDS := {
 		"hits": [[Vector3(0, 1.0, 0), 0.75]], "weight": 1, "flying": false},
 	"beetle": {"script": preload("res://scripts/enemies/rock_roller.gd"), "model": preload("res://assets/models/rock_roller.glb"),
 		"hits": [[Vector3(0, 0.65, 0.1), 0.7], [Vector3(0, 0.8, -1.88), 0.8]], "weight": 1, "flying": false},  # body + boulder
+	"moth": {"script": preload("res://scripts/enemies/spark_moth.gd"), "model": preload("res://assets/models/spark_moth.glb"),
+		"hits": [[Vector3.ZERO, 0.6]], "weight": 0, "flying": true, "scale": 1.6},  # night only, in swarms (spawn_moths)
 }
 
 var timer := FIRST_DELAY  # seconds until the next spawn attempt (saved)
 var dragon_t := DRAGON_FIRST  # seconds until the next dragon flyby (saved)
 var dragon: ScrapDragon
+var moth_t := 10.0            # seconds of night until the next swarm
 
 @onready var w: World = get_parent()
 
@@ -41,11 +47,30 @@ func _process(d: float) -> void:
 	if timer <= 0:
 		var night: bool = w.daynight.night
 		timer = NIGHT_INTERVAL if night else INTERVAL
-		if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind != "dragon").size() < (NIGHT_MAX if night else MAX_ALIVE): spawn()
+		if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind not in ["dragon", "moth"]).size() < (NIGHT_MAX if night else MAX_ALIVE): spawn()
+	if w.daynight.night:
+		moth_t -= d
+		if moth_t <= 0:
+			moth_t = MOTH_INTERVAL
+			if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind == "moth").size() <= MOTH_MAX - 3: spawn_moths()
 	dragon_t -= d
 	if dragon_t <= 0:
 		dragon_t = randf_range(DRAGON_GAP.x, DRAGON_GAP.y)
 		if not is_instance_valid(dragon): spawn_dragon()
+
+
+## A swarm of 3-5 Spark Moths, out of sight 35-50 m from the drone.
+func spawn_moths() -> Array:
+	var p: Vector3 = w.player.global_position; var out := []
+	for i in 10:
+		var c := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(35, 50)
+		if Vector2(c.x, c.z).length() > World.EDGE - 8.0: continue
+		for k in randi_range(3, 5):
+			var at := c + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)); at.y = w.terrain.height(at.x, at.z) + randf_range(4, 7)
+			var e := spawn(at, "moth")
+			if e: out.append(e)
+		break
+	return out
 
 
 ## Sends the Scrap Dragon on a flyby past the drone.
@@ -80,7 +105,7 @@ func spawn(pos = null, kind := "") -> Enemy:
 		var at: Vector3 = pos if pos != null else p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(45, 70)
 		if pos == null and Vector2(at.x, at.z).length() > World.EDGE - 8.0: continue
 		var e: Enemy = def.script.new(); e.collision_layer = 2
-		var m: Node3D = def.model.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * MODEL_SCALE; e.add_child(m)
+		var m: Node3D = def.model.instantiate(); m.name = "Model"; m.scale = Vector3.ONE * def.get("scale", MODEL_SCALE); e.add_child(m)
 		for h in def.hits:
 			var cs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = h[1]; cs.shape = sh; cs.position = h[0]; e.add_child(cs)
 		if kind == "beetle":

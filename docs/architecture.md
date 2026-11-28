@@ -9,7 +9,7 @@ Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") write
 | `scenes/` | `main.tscn`: the only scene (World root, Player, sun, sky). |
 | `scripts/world/` | `World` (scene root and game state), `Terrain`, `Trees`, `Scenery` (grass, clouds, dust), `CompanionRobot`. |
 | `scripts/player/` | `Player`: the drone's flight, cannon, collector beam, battery, hull and touch controls. |
-| `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, the rare `ScrapDragon` flyby (its own timer in `EnemySpawner`), and `EnemySpawner`. |
+| `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, night-only `SparkMoth` swarms (`spawn_moths`), the rare `ScrapDragon` flyby (its own timer in `EnemySpawner`), and `EnemySpawner`. |
 | `scripts/combat/` | `Combat` (spawns shots, resolves hits) and `Projectile`. |
 | `scripts/building/` | `Crafting` (recipes, kit, placing pieces) and `DefenseTurret`. |
 | `scripts/systems/` | `Inventory`, `Loot` (pickups and the lost-cargo crate), `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects), `DayNight` (sun, sky, stars, night lamps; nights spawn more enemies). |

@@ -234,6 +234,24 @@ func _process(_d):
 			ok("night music takes over", pl.size() == 4 and pl[2].playing and pl[2].volume_db > -10.0 and pl[0].volume_db < -40.0, pl.map(func(a): return snappedf(a.volume_db, 0.1)))
 			w.save.write(); ok("day time saved", is_equal_approx(float(Save.peek(4).get("day_t", -1.0)), 0.0))
 			ok("crate picked up", w.inventory.carried.wood == 3 and w.get_tree().get_nodes_in_group("pickup").filter(func(m): return m.has_meta("contents") and not m.is_queued_for_deletion()).is_empty(), w.inventory.carried)
+			# Spark Moths: a night swarm that clings on and drains the battery, then burns out at dawn
+			p.global_position = w.pad_pos + Vector3(30, 6, 0); p.battery = 80.0
+			notes.moths = w.enemies.spawn_moths()
+			ok("moth swarm of 3-5 at night", notes.moths.size() >= 3 and notes.moths.size() <= 5 and notes.moths.all(func(m): return m.kind == "moth"), notes.moths.size())
+			for m in notes.moths: m.global_position = p.global_position + Vector3(randf_range(-2, 2), 1, -4)
+			next()
+		16:
+			if el() < 1500: return false
+			var ms = notes.moths.filter(func(m): return is_instance_valid(m))
+			ok("moths cling and drain battery, not hull", ms.any(func(m): return m.mode == "cling") and p.battery < 79.0 and p.hull == p.max_hull, [p.battery, ms.map(func(m): return m.mode)])
+			p.global_position += Vector3(0, 40, 0)  # out of magnet range, so the drop stays on the ground
+			var n0 = w.get_tree().get_nodes_in_group("pickup").size(); ms[0].hurt(1.0)
+			var drops = w.get_tree().get_nodes_in_group("pickup").slice(n0).map(func(m): return m.get_meta("id"))
+			ok("one shot kills a moth: 1 scrap, maybe copper", not is_instance_valid(ms[0]) or ms[0].dead and drops.count("scrap") == 1 and drops.size() <= 2, drops)
+			w.daynight.t = 0.5; w.daynight.update(0.0); next()
+		17:
+			if el() < 300: return false
+			ok("moths burn out at dawn", w.get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind == "moth" and not e.is_queued_for_deletion()).is_empty())
 			print("FAILS ", fails)
 			Save.erase(4)
 			if notes.has("settings"): var f := FileAccess.open("user://settings.json", FileAccess.WRITE); f.store_string(notes.settings); f.close()
