@@ -6,6 +6,8 @@ extends Node
 
 const MAX_ALIVE := 3
 const INTERVAL := 35.0
+const NIGHT_MAX := 5          # at night more machines are out, and they come faster
+const NIGHT_INTERVAL := 18.0
 const FIRST_DELAY := 30.0
 const MODEL_SCALE := 1.3
 const BoulderScene := preload("res://assets/models/boulder.glb")
@@ -37,8 +39,9 @@ func _process(d: float) -> void:
 	if w.state != "playing": return
 	timer -= d
 	if timer <= 0:
-		timer = INTERVAL
-		if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind != "dragon").size() < MAX_ALIVE: spawn()
+		var night: bool = w.daynight.night
+		timer = NIGHT_INTERVAL if night else INTERVAL
+		if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind != "dragon").size() < (NIGHT_MAX if night else MAX_ALIVE): spawn()
 	dragon_t -= d
 	if dragon_t <= 0:
 		dragon_t = randf_range(DRAGON_GAP.x, DRAGON_GAP.y)

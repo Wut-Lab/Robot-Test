@@ -37,6 +37,8 @@ var fire_anim: AnimationPlayer   # a second player so firing runs on top of the 
 var hum: AudioStreamPlayer
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
+var headlight: SpotLight3D       # on at night, points where you aim
+var glow: OmniLight3D            # a soft glow around the drone at night
 
 # touch controls (phones only)
 var fire_btn: Control
@@ -83,6 +85,17 @@ func _ready() -> void:
 	beam_mat = StandardMaterial3D.new(); beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; cm.material = beam_mat
 	beam.mesh = cm; beam.top_level = true; add_child(beam); beam.hide()
+	headlight = SpotLight3D.new(); headlight.spot_range = 30.0; headlight.spot_angle = 24.0; headlight.spot_attenuation = 1.6
+	headlight.light_color = Color(1, 0.95, 0.8); headlight.position = Vector3(0, 0.3, -0.6); pivot.add_child(headlight)
+	glow = OmniLight3D.new(); glow.omni_range = 5.0; glow.light_color = Color(0.5, 0.85, 1); glow.position.y = 0.4; add_child(glow)
+	set_lamp(0.0)
+
+
+## Night lighting: dark 0 (day) .. 1 (full night).
+func set_lamp(dark: float) -> void:
+	if headlight == null: return
+	headlight.light_energy = dark * 1.6; glow.light_energy = dark * 0.7
+	headlight.visible = dark > 0.01 and visible; glow.visible = headlight.visible
 
 
 # ---- health ----

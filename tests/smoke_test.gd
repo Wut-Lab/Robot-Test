@@ -225,6 +225,9 @@ func _process(_d):
 			p.global_position = crates[0].global_position + Vector3.UP * 0.8; next()
 		15:
 			if el() < 500: return false
+			var dn = w.daynight; dn.t = 0.5; dn.update(0.0); ok("noon is day", not dn.night and dn.dark == 0.0 and not p.headlight.visible)
+			dn.t = 0.0; dn.update(0.0); ok("midnight: night, lamps on", dn.night and dn.dark == 1.0 and p.headlight.visible and w.base.lamp.visible, dn.clock())
+			w.save.write(); ok("day time saved", is_equal_approx(float(Save.peek(4).get("day_t", -1.0)), 0.0))
 			ok("crate picked up", w.inventory.carried.wood == 3 and w.get_tree().get_nodes_in_group("pickup").filter(func(m): return m.has_meta("contents") and not m.is_queued_for_deletion()).is_empty(), w.inventory.carried)
 			print("FAILS ", fails)
 			Save.erase(4)

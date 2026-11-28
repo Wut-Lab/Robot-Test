@@ -14,6 +14,7 @@ var flash: ColorRect
 var toast_t := 0.0
 var alert_on := false     # the message line is a red warning
 var boss_bar: ProgressBar  # the Scrap Dragon's health while it fights
+var clock: Label          # time of day, under the bars
 
 @onready var w: World = get_parent()
 
@@ -30,6 +31,8 @@ func _ready() -> void:
 	boss_bar = _bar(0, Color(0.95, 0.35, 0.1)); boss_bar.size = Vector2(380, 24); boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	boss_bar.offset_left = -190; boss_bar.offset_right = 190; boss_bar.offset_top = 72; boss_bar.offset_bottom = 96
 	boss_bar.get_node("L").text = "SCRAP DRAGON"; boss_bar.hide()
+	clock = message.duplicate(); clock.set_anchors_preset(Control.PRESET_TOP_LEFT); clock.grow_horizontal = Control.GROW_DIRECTION_END
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT; clock.position = Vector2(22, 80); clock.add_theme_font_size_override("font_size", 18); add_child(clock)
 	banner = message.duplicate(); banner.set_anchors_preset(Control.PRESET_CENTER); banner.position = Vector2.ZERO
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.grow_vertical = Control.GROW_DIRECTION_BOTH; banner.add_theme_font_size_override("font_size", 24)
@@ -80,7 +83,9 @@ func hit_flash() -> void:
 func _process(d: float) -> void:
 	var p: Player = w.player
 	var playing := w.state == "playing"
-	crosshair.visible = playing; inv_lbl.visible = playing
+	crosshair.visible = playing; inv_lbl.visible = playing; clock.visible = playing
+	clock.text = w.daynight.clock() + ("  NIGHT" if w.daynight.night else "")
+	clock.modulate = Color(0.7, 0.8, 1) if w.daynight.night else Color(1, 0.95, 0.8)
 	var bf: float = p.battery / p.max_battery
 	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100
 	bat_bar.get_node("L").text = "%s %d%%" % ["CHARGING" if p.charging else "BATTERY", roundi(bf * 100)]  # plain text: the web font has no ⚡

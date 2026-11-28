@@ -41,7 +41,7 @@ func write(quiet := true):
 		if e.global_position.distance_to(p.global_position) < NEAR: enemies.append([e.position.x, e.position.y, e.position.z, e.hp, e.kind])
 	var d := {"v": 1, "enemies": enemies, "enemy_t": w.enemies.timer, "dragon_t": w.enemies.dragon_t, "seeds": w.seeds, "saved": int(Time.get_unix_time_from_system()), "time": w.play_time,
 		"player": [p.global_position.x, p.global_position.y, p.global_position.z, p.look_yaw, p.look_pitch, p.battery, p.hull],
-		"inv": w.inventory.carried, "bank": w.inventory.stored, "kit": w.craft.kit, "qbar": w.qbar.ids, "taken": w.taken, "built": built, "balloons": balloons, "loot": w.loot.snapshot(), "piles": w.piles.snapshot(), "pile_t": w.piles.timer}
+		"inv": w.inventory.carried, "bank": w.inventory.stored, "kit": w.craft.kit, "qbar": w.qbar.ids, "taken": w.taken, "built": built, "balloons": balloons, "loot": w.loot.snapshot(), "piles": w.piles.snapshot(), "pile_t": w.piles.timer, "day_t": w.daynight.t}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
 	if f == null: w.hud.toast("Couldn't save!", 2.0); return
 	f.store_string(JSON.stringify(d)); f.close()
@@ -56,6 +56,7 @@ func apply(d: Dictionary):
 	for k in d.kit: if w.craft.kit.has(k): w.craft.kit[k] = int(d.kit[k])
 	for i in d.qbar.size(): w.qbar.ids[i] = d.qbar[i]
 	w.play_time = d.time; w.enemies.timer = d.get("enemy_t", w.enemies.timer); w.enemies.dragon_t = d.get("dragon_t", w.enemies.dragon_t)
+	w.daynight.t = d.get("day_t", DayNight.START); w.daynight.update(0.0)
 	for e in d.get("enemies", []):
 		var en := w.enemies.spawn(Vector3(e[0], e[1], e[2]), e[4] if e.size() > 4 else "scav")
 		if en: en.hp = e[3]

@@ -12,7 +12,7 @@ Godot 4.3, GDScript, Compatibility renderer. The web export (preset "Web") write
 | `scripts/enemies/` | `Enemy` base class, `Scavenger`, `WalkingTurret`, `RockRoller`, the rare `ScrapDragon` flyby (its own timer in `EnemySpawner`), and `EnemySpawner`. |
 | `scripts/combat/` | `Combat` (spawns shots, resolves hits) and `Projectile`. |
 | `scripts/building/` | `Crafting` (recipes, kit, placing pieces) and `DefenseTurret`. |
-| `scripts/systems/` | `Inventory`, `Loot`, `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects). |
+| `scripts/systems/` | `Inventory`, `Loot` (pickups and the lost-cargo crate), `Scanner`, `SaveSystem`, `Music`, `Fx` (sounds and effects), `DayNight` (sun, sky, stars, night lamps; nights spawn more enemies). |
 | `scripts/ui/` | `Hud`, `PauseMenu`, `TitleScreen`, `OptionsMenu`, `QuickBar`, `GameOver`, `UiKit` (shared styling), `ItemIcon`. |
 | `assets/models/` | Polyforge Studio `.glb` models. |
 | `assets/audio/` | Music (`.ogg`) and sound effects (`.wav`). |

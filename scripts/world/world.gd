@@ -46,6 +46,7 @@ var title: TitleScreen
 var qbar: QuickBar
 var save: SaveSystem
 var gameover: GameOver
+var daynight: DayNight
 @onready var player: Player = $Player
 
 
@@ -74,6 +75,7 @@ func _ready() -> void:
 	craft = _add(Crafting.new(), "Craft")
 	base = _add(HomeBase.new(), "Base")
 	piles = _add(ScrapPiles.new(), "ScrapPiles")
+	daynight = _add(DayNight.new(), "DayNight")
 	# menus draw on the HUD's canvas, in this order; the hit flash and crosshair go on top
 	menu = _add(PauseMenu.new(), "Menu"); menu.build(hud)
 	title = _add(TitleScreen.new(), "Title"); title.build(hud)
