@@ -73,7 +73,7 @@ func _process(d: float) -> void:
 	crosshair.visible = playing; inv_lbl.visible = playing
 	var bf: float = p.battery / p.max_battery
 	bat_bar.value = bf * 100; hull_bar.value = p.hull / p.max_hull * 100
-	bat_bar.get_node("L").text = "BATTERY %d%%%s" % [roundi(bf * 100), "  ⚡" if p.charging else ""]
+	bat_bar.get_node("L").text = "%s %d%%" % ["CHARGING" if p.charging else "BATTERY", roundi(bf * 100)]  # plain text: the web font has no ⚡
 	hull_bar.get_node("L").text = "HULL %d%%" % roundi(p.hull / p.max_hull * 100)
 	bat_bar.modulate.a = 1.0 if bf > 0.2 or p.charging else 0.5 + 0.5 * absf(sin(Time.get_ticks_msec() * 0.008))
 	# the message line falls back to placement help and battery warnings once a toast has expired

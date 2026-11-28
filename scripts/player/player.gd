@@ -74,7 +74,7 @@ func _ready() -> void:
 	hs.loop_mode = AudioStreamWAV.LOOP_FORWARD; hs.loop_end = hs.data.size() / 2
 	hum.stream = hs; hum.volume_db = -20; hum.bus = "Effects"; add_child(hum); hum.play()
 	var arm: SpringArm3D = $Pivot/SpringArm3D; arm.collision_mask = 1; arm.add_excluded_object(get_rid())
-	if not DisplayServer.is_touchscreen_available(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not w.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_build_touch_ui()
 	beam = MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.06; cm.bottom_radius = 0.06; cm.height = 1.0
 	cm.radial_segments = 6; cm.rings = 1
@@ -203,7 +203,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch: _touch(e); return
 	if e is InputEventScreenDrag: _drag(e); return
 	var cr: Crafting = w.craft
-	var desktop := not DisplayServer.is_touchscreen_available()
+	var desktop := not w.touch
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look_yaw -= e.relative.x * 0.005; look_pitch = clampf(look_pitch - e.relative.y * 0.005, -1.2, 0.5)
 		pivot.rotation = Vector3(look_pitch, look_yaw, 0)
@@ -280,11 +280,11 @@ func _build_touch_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	stick_base = _circle(70, Color(1, 1, 1, 0.15)); stick_knob = _circle(32, Color(1, 1, 1, 0.4))
 	cl.add_child(stick_base); cl.add_child(stick_knob); stick_base.hide(); stick_knob.hide()
-	if not DisplayServer.is_touchscreen_available(): return
+	if not w.touch: return
 	fire_btn = _circle(45, Color(1, 0.4, 0.2, 0.35)); cl.add_child(fire_btn); fire_lbl = _label(fire_btn, "FIRE")
 	craft_btn = _circle(38, Color(0.95, 0.6, 0.25, 0.4)); cl.add_child(craft_btn); _label(craft_btn, "BAG")
 	scan_btn = _btn(cl, 30, "SCAN"); scan_btn.get_child(0).add_theme_font_size_override("font_size", 15)
-	up_btn = _btn(cl, 34, "▲"); down_btn = _btn(cl, 34, "▼")
+	up_btn = _arrow_btn(cl, true); down_btn = _arrow_btn(cl, false)
 	collect_btn = _circle(42, Color(0.3, 0.9, 1, 0.35)); cl.add_child(collect_btn); collect_lbl = _label(collect_btn, "COLLECT")
 
 
@@ -312,6 +312,15 @@ func _label(b: Control, t: String) -> Label:
 func _btn(cl: CanvasLayer, r: float, t: String) -> Control:
 	var b := _circle(r, Color(1, 1, 1, 0.25)); cl.add_child(b)
 	_label(b, t).add_theme_font_size_override("font_size", 26)
+	return b
+
+
+## A round button with a drawn triangle (the web build's font has no ▲ ▼ glyphs).
+func _arrow_btn(cl: CanvasLayer, up: bool) -> Control:
+	var b := _circle(34, Color(1, 1, 1, 0.25)); cl.add_child(b)
+	var tri := Polygon2D.new(); var c := b.size / 2; var s := 1.0 if up else -1.0
+	tri.polygon = PackedVector2Array([c + Vector2(0, -13 * s), c + Vector2(13, 9 * s), c + Vector2(-13, 9 * s)])
+	tri.color = Color(1, 1, 1, 0.9); b.add_child(tri)
 	return b
 
 

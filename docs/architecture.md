@@ -42,6 +42,9 @@ Game state is `World.state`: `"start"` (title screen or click to continue), `"pl
 ```sh
 godot --headless --import
 xvfb-run -a godot --rendering-driver opengl3 -s tests/smoke_test.gd
+xvfb-run -a godot --rendering-driver opengl3 -s tests/touch_test.gd -- --touch
 ```
 
-The smoke test plays through the title screen, gathering, crafting and placing every recipe, the quick bar, the scan pulse, a fight, loot, the options, save and load, and Game Over. It uses save slot 5 and restores your settings afterwards. It prints `CHECK ok` / `CHECK FAIL` lines and `FAILS n` at the end.
+The smoke test plays through the title screen, gathering, crafting and placing every recipe, the quick bar, the scan pulse, a fight, loot, the options, save and load, and Game Over. It uses save slot 5 and restores your settings afterwards. The touch test runs the game in phone mode (`--touch` turns on the touch controls on desktop) and drives the stick, aiming, the buttons, the menu, the quick bar and placing with real touch events. Both print `CHECK ok` / `CHECK FAIL` lines and `FAILS n` at the end, and exit non-zero on a failure.
+
+Walking enemies steer around anything on the obstacle physics layer (`World.OBSTACLE_LAYER`): built pieces, the pad, trees, rocks and the companion robots. Put new solid things on that layer too.

@@ -48,7 +48,7 @@ static func screen(parent: Node, dim_alpha: float) -> Array:
 ## The controls summary shown in How to Play.
 static func controls_text(touch: bool) -> String:
 	if touch:
-		return "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\nSCAN: scan pulse\n▲ ▼: fly up / down\nTap a quick bar slot, then COLLECT uses or places it"
+		return "Left thumb: move\nRight thumb: drag to aim\nHold FIRE to shoot\nHold COLLECT on trees and rocks\nBAG: inventory, crafting and pause\nSCAN: scan pulse\nArrow buttons: fly up / down\nTap a quick bar slot, then COLLECT uses or places it"
 	return "WASD: move     Mouse: aim\nLeft click: fire\nHold right click: collect trees and rocks\nTab / I / C: inventory, crafting and pause\n1-6: quick bar (right click uses / places)\nB: use a battery     H: use a repair kit\nF: scan pulse     R: rotate a piece\nSpace / Shift: fly up / down"
 
 

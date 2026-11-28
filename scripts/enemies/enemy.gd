@@ -17,6 +17,12 @@ var base_scale := Vector3.ONE   # the model's spawn scale; the hit flash returns
 var t := 0.0                    # age in seconds, drives idle motion
 var dead := false
 
+# obstacle avoidance for walkers (see steer)
+var probe := SphereShape3D.new()
+var probe_offset := Vector3(0, 1.0, 0)  # local centre of the leading body part
+var avoid_side := 1.0                   # which way it turns around things; kept for a while so it doesn't dither
+var avoid_t := 0.0
+
 @onready var w: World = get_parent()
 
 
@@ -55,6 +61,47 @@ func die() -> void:
 	w.fx.boom(at, boom_size); w.fx.sfx("boom", global_position)
 	w.loot.enemy_drop(at, loot_id, randi_range(loot_min, loot_max))
 	queue_free()
+
+
+## Walkers: turns a wanted direction into one that does not run into solid things (built pieces,
+## the pad, trees, rocks, robots). A sphere the size of the leading body part is swept ahead; if it
+## hits, the direction is turned further and further to one side until a clear way is found.
+## Returns the direction to walk (zero if boxed in).
+func steer(dir: Vector3, d: float, lookahead := 1.6) -> Vector3:
+	dir.y = 0
+	if dir.length() < 0.01: return Vector3.ZERO
+	dir = dir.normalized()
+	avoid_t -= d
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sweep := SphereShape3D.new(); sweep.radius = probe.radius * 0.8  # smaller than push_out's, so sliding along a wall stays clear
+	q.shape = sweep; q.collision_mask = World.OBSTACLE_LAYER; q.exclude = [get_rid()]
+	q.transform = Transform3D(Basis(), global_transform * probe_offset)
+	for a in [0.0, 0.35, 0.7, 1.05, 1.4, 1.75, 2.1, 2.5]:
+		# while going round something, keep to the same side so it follows the edge instead of dithering
+		var sides := [avoid_side] if avoid_t > 0 else [avoid_side, -avoid_side]
+		if a == 0.0: sides = [1.0]
+		for side in sides:
+			var cand := dir.rotated(Vector3.UP, a * side)
+			q.motion = cand * lookahead
+			if space.cast_motion(q)[0] >= 1.0:
+				if a > 0.0: avoid_side = side; avoid_t = 2.5
+				return cand
+	avoid_side = -avoid_side; avoid_t = 0.0  # boxed in on this side: try the other way next time
+	return Vector3.ZERO
+
+
+## Walkers: if something solid ended up overlapping the body (e.g. a wall built on top of it),
+## nudge it out along the contact normal.
+func push_out(d: float) -> void:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = probe; q.collision_mask = World.OBSTACLE_LAYER; q.exclude = [get_rid()]
+	q.transform = Transform3D(Basis(), global_transform * probe_offset)
+	var info := get_world_3d().direct_space_state.get_rest_info(q)
+	if info.is_empty(): return
+	var n: Vector3 = info.normal; n.y = 0
+	if n.length() < 0.01: n = (global_position - info.point); n.y = 0
+	global_position += n.normalized() * 3.0 * d
 
 
 ## A random point to wander to, within r metres, kept inside the playable area.

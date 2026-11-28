@@ -25,6 +25,7 @@ func _init() -> void:
 
 func _setup() -> void:
 	ball = model.get_node("Boulder")
+	probe.radius = 0.85; probe_offset = Vector3(0, 0.8, -1.88)  # it walks backwards, boulder first
 	for n in ["LegFL", "LegMR", "LegFR", "LegML"]:  # two alternating pairs
 		var l: Node3D = model.find_child(n)
 		legs.append([l, Vector3(signf(l.position.x), 0, 0), 0.0 if n in ["LegFL", "LegMR"] else PI])
@@ -47,9 +48,16 @@ func _think(d: float) -> void:
 		var gf := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
 		if gf.length() < 1.5: goal = wander_goal(20)
 		move = gf.normalized() * 1.6; face = atan2(-move.x, -move.z)
+	var speed := move.length()
+	if speed > 0.0:
+		var way := steer(move, d)
+		if way == Vector3.ZERO and flat.length() >= HUNT_RANGE: goal = wander_goal(20)  # boxed in
+		move = way * speed
+		if speed > 0.0 and move != Vector3.ZERO and flat.length() >= HUNT_RANGE: face = atan2(-move.x, -move.z)
 	rotation.y = lerp_angle(rotation.y, face, 2.5 * d)
 	var step: Vector3 = move * d
 	global_position += step
+	push_out(d)
 	global_position.y = w.terrain.height(global_position.x, global_position.z)
 	ball.rotate_x(-step.length() / (BALL_R * base_scale.x))  # the boulder rolls with the distance walked
 	_legs(d, move.length())

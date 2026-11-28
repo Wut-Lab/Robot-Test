@@ -115,6 +115,7 @@ func place():
 func spawn_piece(id: String, xf: Transform3D) -> StaticBody3D:
 	var box: AABB = boxes[id]
 	var body := StaticBody3D.new(); body.add_to_group("built"); body.set_meta("kind", id)
+	body.collision_layer = 1 | World.OBSTACLE_LAYER  # walking enemies steer around it
 	var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = box.size; cs.shape = sh; cs.position = box.get_center()
 	body.add_child(cs)
 	var m: Node3D = RECIPES[id].scene.instantiate(); body.add_child(m)

@@ -7,6 +7,7 @@ extends Node3D
 
 const CAP := 58.0         # highest the drone may fly
 const EDGE := 108.0       # how far from the centre the drone may fly
+const OBSTACLE_LAYER := 4 # physics layer 3: solid things walking enemies steer around
 const TREES := 150
 const ROCKS := 70
 const BALLOONS := 5
@@ -14,7 +15,7 @@ const TargetScene := preload("res://assets/models/balloon_target.glb")
 const SaveSystemScript := preload("res://scripts/systems/save_system.gd")
 
 var state := "start"
-var touch := DisplayServer.is_touchscreen_available()
+var touch := DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()  # --touch: test phone controls on desktop
 var free_t := 0.0         # how long the mouse has been free during play; pauses the game (desktop)
 var seeds := []           # [hills, ridges, mountain mask, trees/scenery]
 var taken := []           # ids of trees and rocks already collected
@@ -99,7 +100,7 @@ func _add(n: Node, nm: String) -> Node:
 ## Charging pad at the start: recharges the battery, repairs the hull and stores what you carry.
 func _build_pad() -> void:
 	pad_pos = Vector3(0, terrain.height(0, 0), 0)
-	var body := StaticBody3D.new(); body.position = pad_pos; add_child(body)
+	var body := StaticBody3D.new(); body.position = pad_pos; body.collision_layer = 1 | OBSTACLE_LAYER; add_child(body)
 	var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new(); sh.radius = 1.8; sh.height = 0.3; cs.shape = sh; body.add_child(cs)
 	var disc := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 1.8; cm.bottom_radius = 2.0; cm.height = 0.3
 	var dm := StandardMaterial3D.new(); dm.albedo_color = Color(0.22, 0.24, 0.28); dm.metallic = 0.5; cm.material = dm
@@ -110,7 +111,7 @@ func _build_pad() -> void:
 
 
 func _robot(nm: String, path: String, arm: String, sgn: float, at: Vector3) -> CompanionRobot:
-	var r := CompanionRobot.new(); r.name = nm; r.collision_layer = 2
+	var r := CompanionRobot.new(); r.name = nm; r.collision_layer = 2 | OBSTACLE_LAYER
 	r.arm_name = arm; r.arm_sign = sgn
 	var wc := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.68; cap.height = 4.05
 	wc.shape = cap; wc.position.y = 2.03; r.add_child(wc)

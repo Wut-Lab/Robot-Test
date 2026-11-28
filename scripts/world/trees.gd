@@ -168,7 +168,7 @@ static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, 
 		var s := rng.randf_range(0.8, 1.25)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.1), s))
 		var t := Transform3D(b, Vector3(p.x, height.call(p.x, p.y) - (0.3 if is_rock else 0.15), p.y))
-		var body := StaticBody3D.new(); body.add_to_group("res")
+		var body := StaticBody3D.new(); body.add_to_group("res"); body.collision_layer = 1 | World.OBSTACLE_LAYER
 		var cs := CollisionShape3D.new()
 		if is_rock:
 			var sh := SphereShape3D.new(); sh.radius = 1.3 * s; cs.shape = sh; cs.position.y = 0.6 * s

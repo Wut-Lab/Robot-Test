@@ -26,6 +26,7 @@ func _init() -> void:
 
 func _setup() -> void:
 	strafe = [-1.0, 1.0].pick_random()
+	probe.radius = 1.0; probe_offset = Vector3(0, 0.9, 0)  # body plus most of the leg spread
 	head = model.find_child("Head"); gun = model.find_child("Gun"); gun.reparent(head); gun_rest = gun.position
 	for i in 3:
 		var l: Node3D = model.find_child("Leg%d" % i, true, false); legs.append(l)
@@ -51,7 +52,12 @@ func _think(d: float) -> void:
 		var gf := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
 		if gf.length() < 1.5: goal = wander_goal(18)
 		vel = gf.normalized() * 2.0
+	var speed := vel.length()
+	var way := steer(vel, d)
+	if way == Vector3.ZERO and not hunting: goal = wander_goal(18)  # boxed in: pick somewhere else
+	vel = way * speed
 	global_position += vel * d
+	push_out(d)
 	global_position.y = w.terrain.height(global_position.x, global_position.z)
 	# the body slowly turns the way it walks; the turret turns and tilts toward the target
 	if not hunting and vel.length() > 0.1: model.rotation.y = lerp_angle(model.rotation.y, atan2(vel.x, vel.z), 2.0 * d)
