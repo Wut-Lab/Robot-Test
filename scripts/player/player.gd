@@ -58,7 +58,8 @@ var held_btn := {}  # touch index -> button it pressed
 var stick_id := -1
 var look_id := -1
 var slop := {}  # touch index -> how far a thumb on FIRE/COLLECT has moved (it aims only past BTN_SLOP)
-const BTN_SLOP := 14.0
+const BTN_SLOP := 26.0
+const BTN_AIM := 0.5  # aiming by sliding from FIRE/COLLECT is half speed
 const CLUSTER := Vector2(260, 280)  # bottom-right corner: touches here press the nearest button, never look
 var fire_id := -1
 var collect_id := -1
@@ -124,7 +125,6 @@ func _physics_process(d: float) -> void:
 		_relabel(collect_lbl, "PLACE" if placing else ("USE" if w.qbar.held() in Inventory.USABLE else "COLLECT"))
 		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")
 		_layout_touch_ui()
-	if w.touch and w.state == "playing": _assist(d)
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, minf(1.0, 20 * d))
 	pivot.rotation.x = lerpf(pivot.rotation.x, look_pitch, minf(1.0, 20 * d))
 	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))
@@ -136,7 +136,7 @@ func _physics_process(d: float) -> void:
 	dir.y = 0; dir = dir.normalized()
 	velocity.x = dir.x * SPEED * amt; velocity.z = dir.z * SPEED * amt
 	cooldown -= d
-	if firing: fire()
+	if firing or (w.touch and w.options.settings.get("autofire", false) and w.state == "playing" and _near_crosshair(["enemy"], FRICTION_ANGLE, 70.0)): fire()
 	var up := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_E) or up_id != -1
 	var down := Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_Q) or down_id != -1
 	var v := float(up) - float(down)
@@ -178,12 +178,9 @@ func fire() -> void:
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * 150); q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var aim: Vector3 = hit.position if hit else o + f * 150
-	if w.touch:  # light aim assist on phones: snap to a target within 7°
-		var best := cos(deg_to_rad(7.0))
-		for t in get_tree().get_nodes_in_group("target") + get_tree().get_nodes_in_group("enemy"):
-			var to: Vector3 = t.global_position - o
-			if to.length() < 90 and f.dot(to.normalized()) > best:
-				best = f.dot(to.normalized()); aim = t.global_position
+	if w.touch:  # aim assist on phones: shots bend onto a target near the crosshair
+		var tg := _near_crosshair(["target", "enemy"], ASSIST_ANGLE, 90.0)
+		if tg: aim = tg.global_position
 	var muzzle: Vector3 = model.find_child("Muzzle brake", true, false).global_position
 	muzzle += model.global_basis.z * 0.3
 	var b: Projectile = ProjectileScript.new()
@@ -200,31 +197,33 @@ func fire() -> void:
 	w.add_child(b); b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), muzzle)
 
 
-## Phone aim assist: while FIRE is held the view drifts gently onto the nearest enemy near the
-## crosshair (within ASSIST_ANGLE), while COLLECT is held onto the nearest tree, rock or scrap pile in reach.
-## It only nudges; a thumb slide still wins.
-const ASSIST_ANGLE := 12.0
-const ASSIST_RATE := 3.0
+## Phone aim assist, "sticky" style: it never turns the camera by itself. Looking slows down while the
+## crosshair is over an enemy (FRICTION), shots bend onto a target near the crosshair, and the collector
+## beam latches onto a tree, rock or scrap pile near it. AUTO-FIRE (an option) shoots while on an enemy.
+const ASSIST_ANGLE := 9.0      # shots bend onto targets this close to the crosshair
+const FRICTION_ANGLE := 5.0    # looking slows inside this
+const FRICTION := 0.45         # look speed over a target
+const BEAM_ASSIST := 8.0
 
-func _assist(d: float) -> void:
-	if not (firing or collecting): return
+## The nearest node in these groups within `deg` of the crosshair and `reach`, or null.
+func _near_crosshair(groups: Array, deg: float, reach: float, lift := 0.0) -> Node3D:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null: return
+	if cam == null: return null
 	var o := cam.global_position; var f := -cam.global_basis.z
-	var groups := ["enemy", "target"] if firing else ["res"]
-	var reach := 90.0 if firing else beam_range + 6.0
-	var best := cos(deg_to_rad(ASSIST_ANGLE)); var goal := Vector3.ZERO; var found := false
+	var best := cos(deg_to_rad(deg)); var pick: Node3D = null
 	for g in groups:
 		for t in get_tree().get_nodes_in_group(g):
-			if not t is Node3D or (t.has_method("is_queued_for_deletion") and t.is_queued_for_deletion()): continue
-			var to: Vector3 = (t.global_position + Vector3.UP * (0.0 if firing else 0.8)) - o
+			if not t is Node3D or t.is_queued_for_deletion(): continue
+			var to: Vector3 = t.global_position + Vector3.UP * lift - o
 			var dot := f.dot(to.normalized())
-			if to.length() < reach and dot > best: best = dot; goal = to; found = true
-	if not found: return
-	var l := cam.global_basis.inverse() * goal.normalized()
-	var k := minf(1.0, ASSIST_RATE * d)
-	look_yaw -= atan2(l.x, -l.z) * k
-	look_pitch = clampf(look_pitch + atan2(l.y, -l.z) * k, -1.2, 0.5)
+			if to.length() < reach and dot > best: best = dot; pick = t
+	return pick
+
+
+func _look_speed() -> float:
+	var s: float = w.options.settings.get("look", 100.0) / 100.0 if w.options else 1.0
+	if w.touch and _near_crosshair(["enemy", "target"], FRICTION_ANGLE, 90.0): s *= FRICTION
+	return s
 
 
 # ---- collector beam ----
@@ -237,6 +236,12 @@ func _beam(d: float) -> bool:
 	var reach := beam_range + 8.0
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * reach); q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if w.touch and not (hit and hit.collider.is_in_group("res")):  # latch onto a resource near the crosshair
+		var r := _near_crosshair(["res"], BEAM_ASSIST, reach, 0.8)
+		if r:
+			q.to = o + (r.global_position + Vector3.UP * 0.8 - o).normalized() * reach
+			var h2 := get_world_3d().direct_space_state.intersect_ray(q)
+			if h2 and h2.collider.is_in_group("res"): hit = h2
 	var src: Vector3 = model.global_position + Vector3.UP * 0.2
 	var end: Vector3 = hit.position if hit else o + f * reach
 	var ok: bool = not hit.is_empty() and hit.collider.is_in_group("res") and src.distance_to(end) <= beam_range
@@ -260,7 +265,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	var cr: Crafting = w.craft
 	var desktop := not w.touch
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look_yaw -= e.relative.x * 0.005; look_pitch = clampf(look_pitch - e.relative.y * 0.005, -1.2, 0.5)
+		var ms := 0.005 * _look_speed(); look_yaw -= e.relative.x * ms; look_pitch = clampf(look_pitch - e.relative.y * ms, -1.2, 0.5)
 		pivot.rotation = Vector3(look_pitch, look_yaw, 0)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and desktop:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -315,7 +320,8 @@ func _drag(e: InputEventScreenDrag) -> void:
 	elif e.index == look_id or e.index == fire_id or e.index == collect_id:  # aim while holding FIRE or COLLECT too
 		if e.index != look_id and slop.get(e.index, 99.0) < BTN_SLOP:  # ignore a small thumb roll on a button
 			slop[e.index] += e.relative.length(); return
-		var r: Vector2 = e.relative.limit_length(60) / get_viewport().get_visible_rect().size.y * 2.4
+		var r: Vector2 = e.relative.limit_length(60) / get_viewport().get_visible_rect().size.y * 2.4 * _look_speed()
+		if e.index != look_id: r *= BTN_AIM
 		look_yaw -= r.x; look_pitch = clampf(look_pitch - r.y, -1.2, 0.5)
 
 

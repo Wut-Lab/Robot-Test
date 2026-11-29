@@ -96,7 +96,7 @@ func _run() -> void:
 	touch(3, center(p.fire_btn), true); touch(0, s0, true)
 	await drag(0, s0, s0 + Vector2(40, 0))
 	var yaw1 := p.look_yaw
-	await drag(3, center(p.fire_btn), center(p.fire_btn) + Vector2(-60, 0))
+	await drag(3, center(p.fire_btn), center(p.fire_btn) + Vector2(-160, 0))
 	await wait(0.8)
 	for n in w.get_children(): if n is Projectile: shots += 1
 	ok("FIRE shoots while held", p.firing and shots > 0 and p.battery < b0, "%d shots in flight" % shots)

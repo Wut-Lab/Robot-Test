@@ -18,7 +18,7 @@ const GFX_SLIDERS := [["shadow", "Shadows", 0, 3, 1, ["Off", "Low", "Medium", "H
 const BUS_KEYS := ["volume", "music", "sfx"]          # bus 0 Master, 1 Music, 2 Effects
 const BUS_NAMES := ["All Sounds", "Music", "Effects"]
 
-var settings := {"volume": 80.0, "music": 80.0, "sfx": 80.0, "mute": false, "gfx": 0,  # graphics start on Low; 3 = Custom
+var settings := {"volume": 80.0, "music": 80.0, "sfx": 80.0, "mute": false, "look": 100.0, "autofire": false, "gfx": 0,  # graphics start on Low; 3 = Custom
 	"custom": {"shadow": 2, "grass": 60, "aa": 0, "dust": 1}}
 var saved := {}  # what is on disk
 var root: Control
@@ -59,15 +59,16 @@ func build(parent: CanvasLayer) -> void:
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); v.custom_minimum_size = Vector2(540, 300); pan.add_child(v)
 	var th := HBoxContainer.new(); th.add_theme_constant_override("separation", 10); v.add_child(th)
 	UiKit.title("OPTIONS", th, 26).custom_minimum_size.x = 130
-	for i in 2:
-		var b := ui.button(["Sound", "Graphics"][i], th, Vector2(130, 46)); b.pressed.connect(_tab.bind(i)); tabs.append(b)
+	for i in 3:
+		var b := ui.button(["Sound", "Graphics", "Controls"][i], th, Vector2(130, 46)); b.pressed.connect(_tab.bind(i)); tabs.append(b)
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; th.add_child(sp)
 	UiKit.primary(ui.button("Done", th, Vector2(110, 46))); th.get_child(-1).pressed.connect(close)
 	_sound_page(v, ui)
 	_graphics_page(v, ui)
+	_controls_page(v, ui)
 	var note := Label.new(); note.text = "Changes are saved automatically."; note.add_theme_font_size_override("font_size", 14); note.modulate.a = 0.55
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(note)
-	root.hide(); _tab(0); _apply_sound(); _apply_gfx()
+	root.hide(); _tab(0); _apply_sound(); _apply_gfx(); _apply_controls()
 
 
 func _sound_page(v: Control, ui: UiKit) -> void:
@@ -94,6 +95,30 @@ func _graphics_page(v: Control, ui: UiKit) -> void:
 		var lb := Label.new(); lb.add_theme_font_size_override("font_size", 18); lb.custom_minimum_size.x = 210; row.add_child(lb); gfx_sl_lbls.append(lb)
 		var sl := UiKit.slider(o[2], o[3], o[4]); row.add_child(sl); gfx_sl.append(sl)
 		sl.value_changed.connect(func(x): _on_gfx_slider(o[0], int(x)); ui.click.play())
+
+
+var look_lbl: Label; var look_sl: HSlider; var auto_btn: Button
+
+## Controls: look speed (mouse and touch) and, on phones, auto-fire.
+func _controls_page(v: Control, ui: UiKit) -> void:
+	var cp := VBoxContainer.new(); cp.add_theme_constant_override("separation", 12); v.add_child(cp); pages.append(cp)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); cp.add_child(row)
+	look_lbl = Label.new(); look_lbl.add_theme_font_size_override("font_size", 18); look_lbl.custom_minimum_size.x = 210; row.add_child(look_lbl)
+	look_sl = UiKit.slider(25, 200, 5); row.add_child(look_sl)
+	look_sl.value_changed.connect(func(x): settings.look = x; _apply_controls())
+	auto_btn = ui.button("", cp, Vector2(300, 50)); auto_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	auto_btn.pressed.connect(func(): settings.autofire = not settings.autofire; _apply_controls())
+	var n := Label.new(); n.add_theme_font_size_override("font_size", 15); n.modulate.a = 0.7; n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.custom_minimum_size.x = 520; cp.add_child(n)
+	n.text = "Auto-fire shoots by itself while your crosshair is on an enemy." if w.touch else "Auto-fire is for touch screens."
+	auto_btn.visible = w.touch
+
+
+func _apply_controls() -> void:
+	look_lbl.text = "Look speed  %d%%" % settings.look; look_sl.set_value_no_signal(settings.look)
+	auto_btn.text = "Auto-fire: ON" if settings.autofire else "Auto-fire: OFF"
+	auto_btn.modulate = Color(1.3, 1.15, 0.85) if settings.autofire else Color.WHITE
+	_autosave()
 
 
 func _on_volume(k: String, x: float) -> void:

@@ -14,10 +14,10 @@ const SECTIONS := [
 	["If your drone is lost", "It is rebuilt at your Charging Port. Half of what it carried waits in a glowing crate where it crashed, for 5 minutes. Everything stored at base is safe."],
 ]
 const TOUCH_CONTROLS := [["Left thumb", "move"], ["Right thumb", "drag to look and aim"], ["FIRE", "hold to shoot"], ["COLLECT", "hold on trees, rocks and scrap"],
-	["Arrows", "fly up / down"], ["BAG", "inventory, crafting and pause"], ["SCAN", "show nearby resources and enemies"], ["Quick bar", "tap an item, then COLLECT uses or places it"]]
+	["Arrows", "fly up / down"], ["BAG", "inventory, crafting and pause"], ["SCAN", "show nearby resources and enemies"], ["Quick bar", "tap an item, then COLLECT uses or places it"], ["Options > Controls", "look speed and auto-fire"]]
 const PC_CONTROLS := [["W A S D", "move"], ["Mouse", "look and aim"], ["Left click", "shoot"], ["Hold right click", "collect trees, rocks and scrap"],
 	["Space / Shift", "fly up / down"], ["Tab", "inventory, crafting and pause"], ["F", "scan for resources and enemies"], ["1 - 6", "pick a quick bar item (right click uses or places it)"],
-	["B / H", "use a Battery Pack / Repair Kit"], ["R or wheel", "rotate a piece while placing"]]
+	["B / H", "use a Battery Pack / Repair Kit"], ["R or wheel", "rotate a piece while placing"], ["Options > Controls", "look speed"]]
 
 var root: Control
 var scroll: ScrollContainer
