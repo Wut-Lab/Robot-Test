@@ -249,7 +249,7 @@ func _process(_d):
 			p.global_position = w.pad_pos + Vector3(30, 6, 0); p.battery = 80.0
 			notes.moths = w.enemies.spawn_moths()
 			ok("moths flutter audibly", notes.moths.size() > 0 and notes.moths[0].find_children("*", "AudioStreamPlayer3D", false, false).size() == 1)
-			ok("moth swarm of 3-5 at night", notes.moths.size() >= 3 and notes.moths.size() <= 5 and notes.moths.all(func(m): return m.kind == "moth"), notes.moths.size())
+			ok("moth swarm of 2-3 at night", notes.moths.size() >= 2 and notes.moths.size() <= 3 and notes.moths.all(func(m): return m.kind == "moth"), notes.moths.size())
 			for m in notes.moths: m.global_position = p.global_position + Vector3(randf_range(-2, 2), 1, -4)
 			next()
 		16:

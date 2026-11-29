@@ -78,7 +78,7 @@ body {
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
+<script>(()=>{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const all=[];function P(...a){const c=new C(...a);all.push(c);return c}P.prototype=C.prototype;window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P;const go=()=>all.forEach(c=>{if(c.state!=="running")c.resume().catch(()=>{})});["touchend","pointerup","click","keydown"].forEach(t=>window.addEventListener(t,go,true));document.addEventListener("visibilitychange",()=>{if(!document.hidden)go()})})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -97,7 +97,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":8085488,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":8085568,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

@@ -30,7 +30,7 @@ func _ready() -> void:
 func _input(e: InputEvent) -> void:
 	if not (e is InputEventScreenTouch or e is InputEventMouseButton or e is InputEventKey) or not e.pressed: return
 	set_process_input(false)
-	if OS.has_feature("web") and w.state != "over": restart.call_deferred()
+	if OS.has_feature("web") and w.state != "over": _kick.call_deferred()
 
 
 func _process(d: float) -> void:
@@ -64,3 +64,7 @@ func fade_out(secs: float) -> void:
 func restart() -> void:
 	for m in players + [ambience]: m.play()
 	update(0.0, true)
+
+
+func _kick() -> void:
+	if is_inside_tree(): restart()

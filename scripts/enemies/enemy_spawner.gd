@@ -2,15 +2,15 @@ class_name EnemySpawner
 extends Node
 ## Spawns enemies out of sight around the drone on a timer, up to MAX_ALIVE at once.
 ## Each kind has a script, a Polyforge model, hit spheres and a spawn weight.
-## Spark Moths come only at night, in swarms of 3-5 (MOTH_INTERVAL), and don't count towards MAX_ALIVE.
+## Spark Moths come only at night, in swarms of 2-3 (MOTH_INTERVAL), and don't count towards MAX_ALIVE.
 ## The Scrap Dragon is separate: a rare flyby on its own timer (DRAGON_FIRST, then every 8-12 minutes).
 
 const MAX_ALIVE := 3
 const INTERVAL := 35.0
 const NIGHT_MAX := 5          # at night more machines are out, and they come faster
 const NIGHT_INTERVAL := 18.0
-const MOTH_INTERVAL := 30.0   # seconds between Spark Moth swarms at night
-const MOTH_MAX := 8
+const MOTH_INTERVAL := 50.0   # seconds between Spark Moth swarms at night
+const MOTH_MAX := 5
 const FIRST_DELAY := 30.0
 const MODEL_SCALE := 1.3
 const BoulderScene := preload("res://assets/models/boulder.glb")
@@ -52,20 +52,20 @@ func _process(d: float) -> void:
 		moth_t -= d
 		if moth_t <= 0:
 			moth_t = MOTH_INTERVAL
-			if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind == "moth").size() <= MOTH_MAX - 3: spawn_moths()
+			if get_tree().get_nodes_in_group("enemy").filter(func(e): return e.kind == "moth").size() <= MOTH_MAX - 2: spawn_moths()
 	dragon_t -= d
 	if dragon_t <= 0:
 		dragon_t = randf_range(DRAGON_GAP.x, DRAGON_GAP.y)
 		if not is_instance_valid(dragon): spawn_dragon()
 
 
-## A swarm of 3-5 Spark Moths, out of sight 35-50 m from the drone.
+## A swarm of 2-3 Spark Moths, out of sight 35-50 m from the drone.
 func spawn_moths() -> Array:
 	var p: Vector3 = w.player.global_position; var out := []
 	for i in 10:
 		var c := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(35, 50)
 		if Vector2(c.x, c.z).length() > World.EDGE - 8.0: continue
-		for k in randi_range(3, 5):
+		for k in randi_range(2, 3):
 			var at := c + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)); at.y = w.terrain.height(at.x, at.z) + randf_range(4, 7)
 			var e := spawn(at, "moth")
 			if e: out.append(e)
