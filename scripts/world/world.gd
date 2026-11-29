@@ -29,6 +29,7 @@ var dust: CPUParticles3D
 
 # subsystems (children of this node)
 var terrain: Terrain
+var lake: Lake
 var hud: Hud
 var fx: Fx
 var ui: UiKit
@@ -62,8 +63,9 @@ func _ready() -> void:
 	var data := SaveSystem.peek(SaveSystem.slot)
 	seeds = data.get("seeds", [randi(), randi(), randi(), randi()])
 	terrain = _add(Terrain.new(), "Terrain"); terrain.setup(seeds)
-	Trees.plant(self, terrain.height, TREES, ROCKS, int(seeds[3]))
-	scatter = Scenery.scatter(self, terrain.height, int(seeds[3]) + 1)
+	lake = _add(Lake.new(), "Lake"); lake.setup(terrain, int(seeds[3]) + 3)
+	Trees.plant(self, terrain.height, TREES, ROCKS, int(seeds[3]), terrain.wet)
+	scatter = Scenery.scatter(self, terrain.height, int(seeds[3]) + 1, terrain.wet)
 	clouds = Scenery.clouds(self, int(seeds[3]) + 2)
 	dust = Scenery.dust(self)
 	fx = _add(Fx.new(), "Fx")

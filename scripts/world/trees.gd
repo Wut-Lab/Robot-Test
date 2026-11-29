@@ -134,11 +134,12 @@ static func rock(seed: int, ore: bool) -> ArrayMesh:
 			_crystal(st, base, (d + Vector3.UP * 0.4).normalized(), rng.randf_range(0.45, 0.8), rng.randf_range(0.1, 0.17), Color(1.0, 0.55, 0.12))
 	return st.commit()
 
-static func _spot(rng, height: Callable, placed: Array, near: bool, maxh: float, maxslope: float):
+static func _spot(rng, height: Callable, placed: Array, near: bool, maxh: float, maxslope: float, wet: Callable):
 	for t in 40:
 		var p := Vector2(rng.randf_range(-112, 112), rng.randf_range(-112, 112))
 		if near: p = Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(12, 22)
 		if p.length() < 9 or height.call(p.x, p.y) > maxh: continue
+		if wet.is_valid() and wet.call(p.x, p.y) > 0.05: continue  # keep out of the lake and stream
 		var slope: float = abs(height.call(p.x + 1, p.y) - height.call(p.x - 1, p.y)) + abs(height.call(p.x, p.y + 1) - height.call(p.x, p.y - 1))
 		if slope > maxslope: continue
 		var ok := true
@@ -150,7 +151,7 @@ static func _spot(rng, height: Callable, placed: Array, near: bool, maxh: float,
 
 # Scatter trees and rock piles as MultiMeshes. Each one gets its own body in group "res"
 # so the collector beam can break it down (see world.collect).
-static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, seed: int):
+static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, seed: int, wet := Callable()):
 	var rng := RandomNumberGenerator.new(); rng.seed = seed
 	var mat := Scenery.wind_material(0.18, 9.0)   # trees sway in the wind
 	var rmat := Scenery.wind_material(0.0, 1.0)   # rocks stay put
@@ -161,7 +162,7 @@ static func plant(parent: Node3D, height: Callable, n_trees: int, n_rocks: int, 
 	for i in n_trees + n_rocks:
 		var is_rock := i >= n_trees
 		var ri := i - n_trees
-		var p = _spot(rng, height, placed, is_rock and ri < 4, 30.0 if is_rock else 14.0, 3.0 if is_rock else 1.6)
+		var p = _spot(rng, height, placed, is_rock and ri < 4, 30.0 if is_rock else 14.0, 3.0 if is_rock else 1.6, wet)
 		if p == null: continue
 		var ore := is_rock and (rng.randf() < 0.3 or ri == 3)
 		var kind: int = (6 + rng.randi() % 2 + (2 if ore else 0)) if is_rock else rng.randi() % 6

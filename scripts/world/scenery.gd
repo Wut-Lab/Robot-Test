@@ -69,7 +69,7 @@ static func _mm(parent: Node3D, mesh: Mesh, xfs: Array, mat: Material, shadows :
 	if not shadows: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi); return mi
 
-static func scatter(parent: Node3D, height: Callable, seed: int) -> Array:
+static func scatter(parent: Node3D, height: Callable, seed: int, wet := Callable()) -> Array:
 	var rng := RandomNumberGenerator.new(); rng.seed = seed
 	var grass := []; var flowers := [[], []]; var pebbles := []
 	for i in 9000:
@@ -78,6 +78,7 @@ static func scatter(parent: Node3D, height: Callable, seed: int) -> Array:
 		if p.length() < 4.5: continue  # keep the pad clear
 		var y: float = height.call(p.x, p.y)
 		if y > 7.5: continue  # rock and snow up the mountains
+		if wet.is_valid() and wet.call(p.x, p.y) > 0.3: continue  # sand and water by the lake (reeds grow there)
 		var slope: float = abs(height.call(p.x + 1, p.y) - height.call(p.x - 1, p.y)) + abs(height.call(p.x, p.y + 1) - height.call(p.x, p.y - 1))
 		if slope > 2.2: continue
 		var s := rng.randf_range(0.7, 1.4)

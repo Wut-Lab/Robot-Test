@@ -65,6 +65,7 @@ func spawn_random(out_of_sight: bool) -> void:
 func _clear(p: Vector3, out_of_sight: bool) -> bool:
 	var h := w.terrain.height(p.x, p.z)
 	if h > 12.0: return false  # not up in the mountains
+	if w.terrain.wet(p.x, p.z) > 0.0: return false  # not in the water
 	for o in [Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)]:
 		if absf(w.terrain.height(p.x + o.x, p.z + o.z) - h) > 1.4: return false  # too steep
 	if Vector2(p.x - w.pad_pos.x, p.z - w.pad_pos.z).length() < 10.0: return false
