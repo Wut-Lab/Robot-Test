@@ -57,6 +57,9 @@ var touch_layer: CanvasLayer  # hidden on the title screen and Game Over
 var held_btn := {}  # touch index -> button it pressed
 var stick_id := -1
 var look_id := -1
+var slop := {}  # touch index -> how far a thumb on FIRE/COLLECT has moved (it aims only past BTN_SLOP)
+const BTN_SLOP := 14.0
+const CLUSTER := Vector2(260, 280)  # bottom-right corner: touches here press the nearest button, never look
 var fire_id := -1
 var collect_id := -1
 var up_id := -1
@@ -250,8 +253,11 @@ func _unhandled_input(e: InputEvent) -> void:
 func _touch(e: InputEventScreenTouch) -> void:
 	if not e.pressed: _release(e.index); return
 	var cr: Crafting = w.craft
-	var left: bool = e.position.x < get_viewport().get_visible_rect().size.x / 2
+	var vs := get_viewport().get_visible_rect().size
+	var left: bool = e.position.x < vs.x / 2
 	_release(e.index)
+	e = e.duplicate() as InputEventScreenTouch; e.position = _snap_to_cluster(e.position, vs)
+	if e.index != stick_id: slop[e.index] = 0.0
 	for b in [craft_btn, scan_btn, collect_btn, up_btn, down_btn]:
 		if _hit(b, e.position): _fx(b, true); held_btn[e.index] = b
 	if not held_btn.has(e.index) and _on_fire_btn(e.position): _fx(fire_btn, true); held_btn[e.index] = fire_btn
@@ -279,11 +285,14 @@ func _drag(e: InputEventScreenDrag) -> void:
 		stick_vec = v / 70 if v.length() > 8 else Vector2.ZERO
 		_place(stick_knob, stick_origin + v)
 	elif e.index == look_id or e.index == fire_id or e.index == collect_id:  # aim while holding FIRE or COLLECT too
+		if e.index != look_id and slop.get(e.index, 99.0) < BTN_SLOP:  # ignore a small thumb roll on a button
+			slop[e.index] += e.relative.length(); return
 		var r: Vector2 = e.relative.limit_length(60) / get_viewport().get_visible_rect().size.y * 2.4
 		look_yaw -= r.x; look_pitch = clampf(look_pitch - r.y, -1.2, 0.5)
 
 
 func _release(i: int) -> void:
+	slop.erase(i)
 	if held_btn.has(i): _fx(held_btn[i], false); held_btn.erase(i)
 	if i == stick_id: stick_id = -1; stick_vec = Vector2.ZERO; stick_base.hide(); stick_knob.hide()
 	if i == look_id: look_id = -1
@@ -314,10 +323,11 @@ func _build_touch_ui() -> void:
 
 func _layout_touch_ui() -> void:
 	var vs := get_viewport().get_visible_rect().size
-	_place(fire_btn, vs - Vector2(90, 90))
-	_place(collect_btn, vs - Vector2(90, 210))
+	# one tight cluster in the corner (see CLUSTER)
+	_place(fire_btn, vs - Vector2(80, 80))
+	_place(collect_btn, vs - Vector2(80, 190))
 	_place(craft_btn, Vector2(70, 150)); _place(scan_btn, Vector2(70, 240))
-	_place(up_btn, vs - Vector2(200, 160)); _place(down_btn, vs - Vector2(200, 70))
+	_place(up_btn, vs - Vector2(185, 145)); _place(down_btn, vs - Vector2(185, 55))
 
 
 func _circle(r: float, c: Color) -> Control:
@@ -353,6 +363,18 @@ func _place(ctrl: Control, at: Vector2) -> void: ctrl.position = at - ctrl.size 
 
 func _hit(b: Control, p: Vector2) -> bool:
 	return b != null and p.distance_to(b.position + b.size / 2) < b.size.x / 2 + 12
+
+
+## A touch in the bottom-right button corner that misses every button goes to the nearest one,
+## so a near miss never turns the camera instead.
+func _snap_to_cluster(p: Vector2, vs: Vector2) -> Vector2:
+	if fire_btn == null or p.x < vs.x - CLUSTER.x or p.y < vs.y - CLUSTER.y: return p
+	var best := p; var bd := INF
+	for b in [fire_btn, collect_btn, up_btn, down_btn]:
+		var c: Vector2 = b.position + b.size / 2
+		if _hit(b, p) or (b == fire_btn and _on_fire_btn(p)): return p
+		if p.distance_to(c) < bd: bd = p.distance_to(c); best = c
+	return best
 
 
 func _on_fire_btn(p: Vector2) -> bool:
