@@ -1,6 +1,6 @@
 class_name SparkMoth
 extends Enemy
-## Spark Moth: a small tin moth with a glowing lantern belly. Night only: they come in swarms of 2-3,
+## Spark Moth: a small tin moth with a glowing lantern belly. Night only: they come in swarms of 1-3,
 ## drawn to the drone's headlight. They flutter in, cling on for a few seconds sucking battery (not hull),
 ## then flit off and come back. One shot each. At dawn they flutter up and burn out (no loot).
 ## Drops 1 scrap, sometimes 1 copper.
