@@ -25,6 +25,14 @@ func _ready() -> void:
 	ambience.stream = am; ambience.bus = "Effects"; ambience.volume_db = -60.0; add_child(ambience); ambience.play()
 
 
+## Browsers keep audio locked until the first tap or key. On the web, start the music again on that
+## first press so tracks queued before the unlock are not lost.
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventScreenTouch or e is InputEventMouseButton or e is InputEventKey) or not e.pressed: return
+	set_process_input(false)
+	if OS.has_feature("web") and w.state != "over": restart.call_deferred()
+
+
 func _process(d: float) -> void:
 	if w.state != "over": update(d)
 
