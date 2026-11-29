@@ -124,6 +124,7 @@ func _physics_process(d: float) -> void:
 		_relabel(collect_lbl, "PLACE" if placing else ("USE" if w.qbar.held() in Inventory.USABLE else "COLLECT"))
 		_relabel(fire_lbl, "ROTATE" if placing else "FIRE")
 		_layout_touch_ui()
+	if w.touch and w.state == "playing": _assist(d)
 	pivot.rotation.y = lerp_angle(pivot.rotation.y, look_yaw, minf(1.0, 20 * d))
 	pivot.rotation.x = lerpf(pivot.rotation.x, look_pitch, minf(1.0, 20 * d))
 	var k := func(a, b): return float(Input.is_key_pressed(a) or Input.is_key_pressed(b))
@@ -197,6 +198,33 @@ func fire() -> void:
 	var dir := (aim - muzzle).normalized()
 	b.vel = dir * SHOT_SPEED; b.shooter = get_rid()
 	w.add_child(b); b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), muzzle)
+
+
+## Phone aim assist: while FIRE is held the view drifts gently onto the nearest enemy near the
+## crosshair (within ASSIST_ANGLE), while COLLECT is held onto the nearest tree, rock or scrap pile in reach.
+## It only nudges; a thumb slide still wins.
+const ASSIST_ANGLE := 12.0
+const ASSIST_RATE := 3.0
+
+func _assist(d: float) -> void:
+	if not (firing or collecting): return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	var o := cam.global_position; var f := -cam.global_basis.z
+	var groups := ["enemy", "target"] if firing else ["res"]
+	var reach := 90.0 if firing else beam_range + 6.0
+	var best := cos(deg_to_rad(ASSIST_ANGLE)); var goal := Vector3.ZERO; var found := false
+	for g in groups:
+		for t in get_tree().get_nodes_in_group(g):
+			if not t is Node3D or (t.has_method("is_queued_for_deletion") and t.is_queued_for_deletion()): continue
+			var to: Vector3 = (t.global_position + Vector3.UP * (0.0 if firing else 0.8)) - o
+			var dot := f.dot(to.normalized())
+			if to.length() < reach and dot > best: best = dot; goal = to; found = true
+	if not found: return
+	var l := cam.global_basis.inverse() * goal.normalized()
+	var k := minf(1.0, ASSIST_RATE * d)
+	look_yaw -= atan2(l.x, -l.z) * k
+	look_pitch = clampf(look_pitch + atan2(l.y, -l.z) * k, -1.2, 0.5)
 
 
 # ---- collector beam ----
